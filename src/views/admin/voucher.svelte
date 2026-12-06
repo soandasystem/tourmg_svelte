@@ -70,7 +70,7 @@
             },
         });
         if (dataTableInstance.wrapperDOM) {
-            dataTableInstance.wrapperDOM.style.fontSize = "13px";
+            dataTableInstance.wrapperDOM.style.fontSize = "12px";
         }
         return {
             destroy() {
@@ -256,9 +256,9 @@
 
         <!-- Formulario inline antes de la grilla -->
         {#if isInsert}
-            <div class="card-body p-4 pt-0">
+            <div class="card-body px-4 pt-0 pb-1">
                 <form on:submit|preventDefault={addVoucher}>
-                    <div class="section-title mb-3">Ingresar Voucher</div>
+                    <div class="section-title mb-2">Ingresar Voucher</div>
                     <div class="row g-2 align-items-end">
                         <div class="col-md-5">
                             <div class="form-group-custom">
@@ -315,7 +315,7 @@
         {/if}
 
         <!-- Grilla de vouchers -->
-        <div class="table-container p-3 pt-0">
+        <div class="table-container dt-saas-table px-4 pb-3 pt-0">
             {#key dtData}
                 <table
                     use:initDataTable={dtData}
@@ -328,9 +328,10 @@
 
 <style>
     .page-wrapper {
-        padding: 24px;
+        padding: 20px;
         background-color: #f8f9fc;
         min-height: calc(100vh - 70px);
+        font-size: 13px;
     }
     .main-card {
         background: white;
@@ -346,23 +347,23 @@
     .title-with-icon {
         display: flex;
         align-items: center;
-        gap: 15px;
+        gap: 12px;
     }
     .icon-main {
-        font-size: 28px;
+        font-size: 22px;
     }
     .title-with-icon h2 {
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 700;
         color: #2d3748;
     }
     .subtitle {
         color: #718096;
-        font-size: 14px;
+        font-size: 12.5px;
     }
 
     .section-title {
-        font-size: 0.8rem;
+        font-size: 11.5px;
         font-weight: 700;
         text-transform: uppercase;
         color: #4e73df;
@@ -371,24 +372,25 @@
         padding-left: 10px;
         display: flex;
         align-items: center;
-        margin-bottom: 15px !important;
+        margin-bottom: 8px !important;
     }
-    .form-group-custom {
+    .page-wrapper .form-group-custom {
         display: flex;
         flex-direction: column;
         gap: 4px;
+        margin-bottom: 0 !important;
     }
-    .form-group-custom label {
+    .page-wrapper .form-group-custom label {
         font-weight: 600;
-        font-size: 0.8rem;
+        font-size: 12px !important;
         color: #4a5568;
     }
-    .form-control-custom,
-    .form-select-custom {
+    .page-wrapper .form-control-custom,
+    .page-wrapper .form-select-custom {
         border: 1px solid #d1d3e2;
         border-radius: 4px;
-        padding: 6px 12px;
-        font-size: 0.85rem;
+        padding: 5px 10px !important;
+        font-size: 12.5px !important;
         transition:
             border-color 0.2s,
             box-shadow 0.2s;
@@ -410,12 +412,14 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
+        height: 34px;
         border: 1px solid #0069d9;
         transition: all 0.2s;
         order: 1;
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: 6px;
         cursor: pointer;
     }
@@ -438,8 +442,8 @@
         gap: 8px;
     }
     :global(.btn-mini-custom) {
-        width: 34px;
-        height: 34px;
+        width: 30px;
+        height: 30px;
         border-radius: 8px;
         display: flex;
         align-items: center;

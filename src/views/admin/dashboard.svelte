@@ -628,18 +628,19 @@
         padding: 10px 5px;
         background-color: #f8f9fc;
         min-height: 100%;
+        font-size: 13px;
     }
 
     .main-title {
-        font-size: 24px;
+        font-size: 19px;
         font-weight: 700;
-        color: #333;
+        color: #2d3748;
         letter-spacing: -0.3px;
     }
 
     .subtitle {
-        font-size: 13px;
-        color: #858796;
+        font-size: 12.5px;
+        color: #718096;
     }
 
     /* Selector de año */
@@ -658,7 +659,7 @@
         padding: 5px 10px;
         color: #333;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         background-color: #ffffff;
     }
 

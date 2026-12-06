@@ -3,7 +3,10 @@
     import { DataTable } from "simple-datatables";
     import "simple-datatables/dist/style.css";
     import api from "../../lib/apis.js";
-    import { hasPermissionPrograms } from "../../lib/utils";
+    import {
+        hasPermissionPrograms,
+        createCardRowRenderer,
+    } from "../../lib/utils";
     import dayjs from "dayjs";
     import { secureStorage } from "../../lib/secureStore";
     import Swal from "sweetalert2";
@@ -44,6 +47,7 @@
 
     // Estado principal de la vista
     let viewMode = "list";
+    let displayMode = "cards"; // "cards" | "table"
     let isEditing = false;
     let showDeleteModal = false;
 
@@ -127,10 +131,19 @@
 
     let dataTableInstance = null;
 
+    const dtHeadings = [
+        "Descripción",
+        "Estado",
+        "Autor",
+        "Modificado",
+        "Acciones",
+    ];
+
     function initDataTable(node, dataConfig) {
         if (dataTableInstance) dataTableInstance.destroy();
         dataTableInstance = new DataTable(node, {
             searchable: true,
+            fixedColumns: false,
             perPage: 5,
             labels: {
                 placeholder: "Buscar roles...",
@@ -140,18 +153,13 @@
                 noResults: "No se encontraron roles",
             },
             data: {
-                headings: [
-                    "Descripción",
-                    "Estado",
-                    "Autor",
-                    "Modificado",
-                    "Acciones",
-                ],
+                headings: dtHeadings,
                 data: dataConfig,
             },
+            rowRender: createCardRowRenderer(dtHeadings, [0, 2, 3]),
         });
         if (dataTableInstance.wrapperDOM) {
-            dataTableInstance.wrapperDOM.style.fontSize = "13px";
+            dataTableInstance.wrapperDOM.style.fontSize = "12px";
         }
         return {
             destroy() {
@@ -334,13 +342,33 @@
                         Administra los roles y sus permisos de los usuarios.
                     </p>
                 </div>
-                {#if hasPermissionPrograms(rol, "roles", "INSERT")}
-                    <button class="btn-new" on:click={openCreateForm}>
-                        <i class="fa fa-plus"></i> Nuevo Rol
-                    </button>
-                {/if}
+                <div class="header-actions-group">
+                    <div class="view-switch" role="group" aria-label="Modo de vista">
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'cards' ? 'active' : ''}"
+                            on:click={() => (displayMode = "cards")}
+                            title="Vista en tarjetas"
+                        >
+                            <i class="fa fa-th-large"></i> Tarjetas
+                        </button>
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'table' ? 'active' : ''}"
+                            on:click={() => (displayMode = "table")}
+                            title="Vista en tabla"
+                        >
+                            <i class="fa fa-table"></i> Tabla
+                        </button>
+                    </div>
+                    {#if hasPermissionPrograms(rol, "roles", "INSERT")}
+                        <button class="btn-new" on:click={openCreateForm}>
+                            <i class="fa fa-plus"></i> Nuevo Rol
+                        </button>
+                    {/if}
+                </div>
             </div>
-            <div class="table-container p-3 pt-0">
+            <div class="table-container dt-saas-table p-3 pt-0 {displayMode === 'cards' ? 'dt-cards-mode' : ''}">
                 {#key dtData}
                     <table
                         use:initDataTable={dtData}
@@ -518,9 +546,10 @@
 
 <style>
     .page-wrapper {
-        padding: 24px;
+        padding: 20px;
         background-color: #f8f9fc;
         min-height: calc(100vh - 70px);
+        font-size: 13px;
     }
     .main-card {
         background: white;
@@ -540,31 +569,31 @@
     .title-with-icon {
         display: flex;
         align-items: center;
-        gap: 15px;
+        gap: 12px;
     }
     .icon-main {
-        font-size: 28px;
+        font-size: 22px;
     }
     .title-with-icon h2 {
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 700;
         color: #2d3748;
     }
     .subtitle {
         color: #718096;
-        font-size: 14px;
+        font-size: 12.5px;
     }
     .btn-new {
         background-color: #4e73df;
         color: white;
         border: none;
-        padding: 10px 20px;
+        padding: 7px 14px;
         border-radius: 8px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         transition: all 0.2s;
     }
     .btn-new:hover {
@@ -587,8 +616,8 @@
         gap: 8px;
     }
     :global(.btn-mini-custom) {
-        width: 34px;
-        height: 34px;
+        width: 30px;
+        height: 30px;
         border-radius: 8px;
         display: flex;
         align-items: center;
@@ -625,8 +654,81 @@
         color: #822727;
     }
 
+    /* Layout de tarjetas horizontales para Roles */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+        grid-template-columns: minmax(220px, 2.4fr) minmax(130px, 1.1fr) minmax(150px, 1.2fr) auto auto;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+        grid-column: 1;
+        grid-row: 1;
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.25;
+        word-break: break-word;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: 12px;
+        color: #334155;
+        font-weight: 500;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+        grid-column: 3;
+        grid-row: 1;
+        font-size: 11.5px;
+        color: #475569;
+        font-weight: 500;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+        grid-column: 4;
+        grid-row: 1;
+        align-items: flex-end;
+        justify-content: center;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+        grid-column: 5;
+        grid-row: 1;
+        align-items: flex-end;
+        justify-content: center;
+    }
+    @media (max-width: 991px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: 1fr auto;
+            grid-template-rows: auto auto auto;
+            gap: 10px 14px;
+            padding: 16px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 2;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+            grid-column: 1;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+            grid-column: 2;
+            grid-row: 2;
+            text-align: right;
+            align-items: flex-end;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 1 / -1;
+            grid-row: 3;
+            padding-top: 10px !important;
+            border-top: 1px solid #f1f5f9 !important;
+            align-items: flex-end;
+        }
+    }
+
     .section-title {
-        font-size: 0.8rem;
+        font-size: 11.5px;
         font-weight: 700;
         text-transform: uppercase;
         color: #4e73df;
@@ -635,7 +737,7 @@
         padding-left: 10px;
         display: flex;
         align-items: center;
-        margin-bottom: 15px !important;
+        margin-bottom: 12px !important;
     }
     .form-group-custom {
         display: flex;
@@ -644,15 +746,15 @@
     }
     .form-group-custom label {
         font-weight: 600;
-        font-size: 0.8rem;
+        font-size: 12px;
         color: #4a5568;
     }
     .form-control-custom,
     .form-select-custom {
         border: 1px solid #d1d3e2;
         border-radius: 4px;
-        padding: 6px 12px;
-        font-size: 0.85rem;
+        padding: 5px 10px;
+        font-size: 12.5px;
         transition:
             border-color 0.2s,
             box-shadow 0.2s;
@@ -679,7 +781,7 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border: 1px solid #0069d9;
         transition: all 0.2s;
         order: 1;
@@ -697,7 +799,7 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border: 1px solid #1a1e21;
         order: 2;
         display: flex;
@@ -712,8 +814,9 @@
         background: #f8f9fc;
         color: #4e73df;
         border: 1px solid #e3e6f0;
-        padding: 8px 16px;
+        padding: 6px 12px;
         border-radius: 8px;
+        font-size: 12.5px;
         font-weight: 600;
         transition: all 0.2s;
     }

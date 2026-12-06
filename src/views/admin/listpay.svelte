@@ -12,6 +12,7 @@
         formatCurrency,
         formatDate,
         hasPermissionPrograms,
+        createCardRowRenderer,
     } from "../../lib/utils";
 
     // Props
@@ -25,6 +26,7 @@
     const rol = userData.rol_id || 0;
 
     // UI state
+    let displayMode = "cards"; // "cards" | "table"
     let sales = [];
     let schools = [];
     let selectedVenta = "";
@@ -32,7 +34,11 @@
     let rawPayments = [];
     let loading = false;
 
-    // Modal state
+    // Estado de tarjetas expandidas (Mantiene paginado y búsqueda intactos)
+    const expandedCards = new Map();
+    let tableWrapperEl = null;
+
+    // Modal state (usado en modo Tabla)
     let showDetailModal = false;
     let selectedPassengerDetail = null;
     let passengerPayments = [];
@@ -160,8 +166,20 @@
     $: dtData = processedData.map((row) => {
         const btnIngresos = `
             <div class="action-buttons-mini justify-content-center">
-                <button class="btn-mini-custom info" onclick="document.dispatchEvent(new CustomEvent('view-payment-detail', {detail: {passenger_id: ${row.passenger_id}, sale_id: ${row.sale_id}, id: ${row.id}}}))" title="Ver Ingresos">
-                    <i class="fa fa-eye"></i>
+                <button
+                    type="button"
+                    class="btn-detail-toggle"
+                    data-action="view-payment-detail"
+                    data-passenger-id="${row.passenger_id}"
+                    data-sale-id="${row.sale_id || ""}"
+                    title="Ver Ingresos"
+                >
+                    <i class="fa fa-eye dt-table-only-icon" style="pointer-events: none"></i>
+                    <span class="dt-card-only-label" style="pointer-events: none">
+                        <i class="fa fa-credit-card"></i>
+                        <span class="btn-detail-text">Pagos</span>
+                        <i class="fa fa-chevron-down btn-detail-chevron"></i>
+                    </span>
                 </button>
             </div>
         `;
@@ -201,11 +219,42 @@
 
     let dataTableInstance = null;
 
+    const dtHeadings = [
+        "Ingresos",
+        "Colegio",
+        "Curso",
+        "Rut Apoderado",
+        "Nombre Apoderado",
+        "Nombre Alumno",
+        "Apagar",
+        "Pagado",
+        "Saldo",
+        "Nro Utl. pago",
+        "Fec Utl. pago",
+        "Monto Utl. pago",
+        "Nro Vta",
+        "rut al",
+        "pasajero",
+    ];
+
+    const baseCardRowRenderer = createCardRowRenderer(
+        dtHeadings,
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+    );
+
+    function getCellText(cell) {
+        if (!cell) return "";
+        if (cell.text !== undefined && cell.text !== null) return String(cell.text);
+        if (cell.data !== undefined && cell.data !== null) return String(cell.data);
+        return "";
+    }
+
     function initDataTable(node, dataConfig) {
         if (dataTableInstance) dataTableInstance.destroy();
         dataTableInstance = new DataTable(node, {
             searchable: true,
             sortable: true,
+            fixedColumns: false,
             perPage: 10,
             labels: {
                 placeholder: "Buscar pagos...",
@@ -216,30 +265,29 @@
             },
             columns: [{ select: [12, 13, 14], hidden: true }],
             data: {
-                headings: [
-                    "Ingresos",
-                    "Colegio",
-                    "Curso",
-                    "Rut Apoderado",
-                    "Nombre Apoderado",
-                    "Nombre Alumno",
-                    "Apagar",
-                    "Pagado",
-                    "Saldo",
-                    "Nro Utl. pago",
-                    "Fec Utl. pago",
-                    "Monto Utl. pago",
-                    "Nro Vta",
-                    "rut al",
-                    "pasajero",
-                ],
+                headings: dtHeadings,
                 data: dataConfig,
+            },
+            rowRender: (row, tr, index) => {
+                const rendered = baseCardRowRenderer(row, tr, index);
+                const pid = getCellText(row?.cells?.[14]).trim();
+                const sid = getCellText(row?.cells?.[12]).trim();
+                rendered.attributes = {
+                    ...(rendered.attributes || {}),
+                    "data-passenger-id": pid,
+                    "data-sale-id": sid,
+                };
+                return rendered;
             },
         });
 
         if (dataTableInstance.wrapperDOM) {
-            dataTableInstance.wrapperDOM.style.fontSize = "13px";
+            dataTableInstance.wrapperDOM.style.fontSize = "12px";
         }
+
+        const handleSync = () => syncExpandedRowsInDOM();
+        dataTableInstance.on("datatable.init", handleSync);
+        dataTableInstance.on("datatable.update", handleSync);
 
         return {
             destroy() {
@@ -284,6 +332,7 @@
 
     async function loadData() {
         loading = true;
+        expandedCards.clear();
         try {
             const [coursesRes, paymentsRes] = await Promise.all([
                 api.getData(
@@ -329,7 +378,264 @@
         }
     }
 
-    // Modal de Detalle de Pagos: Carga usando passenger_id, company_id, sale_id y filtra por State === "Pagado"
+    function escapeHtml(value) {
+        return String(value ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    async function fetchPassengerPaidPayments(passengerId, saleId, pass) {
+        try {
+            let queryParts = [
+                `passenger_id=${passengerId}`,
+                `company_id=${CompanyId}`,
+            ];
+            if (saleId || pass?.sale_id) {
+                queryParts.push(`sale_id=${saleId || pass.sale_id}`);
+            }
+
+            const res = await api.getData(
+                "payment",
+                "",
+                queryParts.join("&"),
+                "",
+                schemaName,
+            );
+            let allRows = [];
+            if (res.status === "success" && Array.isArray(res.data)) {
+                allRows = res.data;
+            } else if (pass?.all_payments && Array.isArray(pass.all_payments)) {
+                allRows = pass.all_payments;
+            }
+
+            return allRows.filter((p) => {
+                const stateVal = (p.state || p.status || "")
+                    .toString()
+                    .trim()
+                    .toLowerCase();
+                return (
+                    stateVal === "pagado" ||
+                    p.state === "Pagado" ||
+                    p.status === "Pagado"
+                );
+            });
+        } catch (e) {
+            console.error("Error al obtener detalle de pagos del pasajero:", e);
+            return (pass?.all_payments || []).filter((p) => {
+                const stateVal = (p.state || p.status || "")
+                    .toString()
+                    .trim()
+                    .toLowerCase();
+                return (
+                    stateVal === "pagado" ||
+                    p.state === "Pagado" ||
+                    p.status === "Pagado"
+                );
+            });
+        }
+    }
+
+    function buildExpandedDetailHtml(pass, state) {
+        const rutAlumno = formatRut(pass?.rut_alumno) || "-";
+        const saleIdText = pass?.sale_id ? `#${escapeHtml(pass.sale_id)}` : "-";
+        const count = Array.isArray(state?.payments) ? state.payments.length : 0;
+
+        let bodyHtml = "";
+        if (state?.loading) {
+            bodyHtml = `
+                <div class="card-detail-loading">
+                    <span class="spinner-border spinner-border-sm text-primary" role="status"></span>
+                    <span>Cargando pagos...</span>
+                </div>
+            `;
+        } else if (count === 0) {
+            bodyHtml = `
+                <div class="card-detail-empty">
+                    <i class="fa fa-info-circle"></i>
+                    <span>No se registran ingresos con estado <strong>Pagado</strong> para este pasajero.</span>
+                </div>
+            `;
+        } else {
+            const rowsHtml = state.payments
+                .map((pay, idx) => {
+                    const payDate = pay.payment_date
+                        ? dayjs(pay.payment_date).format("DD/MM/YYYY")
+                        : pay.created_at
+                          ? dayjs(pay.created_at).format("DD/MM/YYYY")
+                          : "-";
+                    const comp = pay.identifier
+                        ? `#${escapeHtml(pay.identifier)}`
+                        : "-";
+                    const method = escapeHtml(
+                        pay.payment_method ||
+                            pay.forma_pago ||
+                            "Efectivo / Transferencia",
+                    );
+                    const amount = formatCurrency(pay.amount);
+                    const statusText = escapeHtml(
+                        pay.state || pay.status || "Pagado",
+                    );
+                    const obs = escapeHtml(
+                        pay.notes || pay.description || "-",
+                    );
+
+                    return `
+                        <tr>
+                            <td>${idx + 1}</td>
+                            <td>${payDate}</td>
+                            <td><span class="detail-comp-pill">${comp}</span></td>
+                            <td>${method}</td>
+                            <td class="fw-bold text-success">${amount}</td>
+                            <td>
+                                <span class="badge bg-success-soft text-success">
+                                    <i class="fa fa-check me-1"></i>${statusText}
+                                </span>
+                            </td>
+                            <td class="text-muted">${obs}</td>
+                        </tr>
+                    `;
+                })
+                .join("");
+
+            const totalIngresos = formatCurrency(
+                state.payments.reduce(
+                    (sum, p) => sum + parseFloat(p.amount || 0),
+                    0,
+                ),
+            );
+
+            bodyHtml = `
+                <div class="table-responsive detail-inner-table-wrap">
+                    <table class="table table-sm align-middle mb-0 detail-inner-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Fecha</th>
+                                <th>Nro Comp</th>
+                                <th>Forma de Pago</th>
+                                <th>Monto</th>
+                                <th>Estado</th>
+                                <th>Observación</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="4" class="text-end fw-bold">Total Ingresos:</td>
+                                <td class="fw-bold text-success">${totalIngresos}</td>
+                                <td colspan="2"></td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            `;
+        }
+
+        return `
+            <div class="card-detail-drawer">
+                <div class="card-detail-header">
+                    <div class="card-detail-title">
+                        <i class="fa fa-list-alt text-primary"></i>
+                        <span>Detalle de Ingresos</span>
+                        ${
+                            !state?.loading
+                                ? `<span class="detail-count-pill">${count} ${count === 1 ? "pago" : "pagos"}</span>`
+                                : ""
+                        }
+                    </div>
+                    <div class="card-detail-meta-chips">
+                        <span class="detail-meta-chip"><strong>Venta:</strong> ${saleIdText}</span>
+                        <span class="detail-meta-chip"><strong>RUT Alumno:</strong> ${escapeHtml(rutAlumno)}</span>
+                    </div>
+                </div>
+                ${bodyHtml}
+            </div>
+        `;
+    }
+
+    function applyRowExpansionDOM(tr, pid, state) {
+        if (!tr) return;
+        const btn = tr.querySelector('button[data-action="view-payment-detail"]');
+        const isOpen = Boolean(state?.open);
+
+        tr.classList.toggle("is-expanded", isOpen);
+        if (btn) {
+            btn.classList.toggle("is-open", isOpen);
+            const textEl = btn.querySelector(".btn-detail-text");
+            const chevEl = btn.querySelector(".btn-detail-chevron");
+            if (textEl) textEl.textContent = isOpen ? "Ocultar" : "Pagos";
+            if (chevEl) {
+                chevEl.className = `fa ${isOpen ? "fa-chevron-up" : "fa-chevron-down"} btn-detail-chevron`;
+            }
+        }
+
+        let detailTd = tr.querySelector("td.dt-card-detail-cell");
+        if (isOpen) {
+            const pass = processedData.find(
+                (p) =>
+                    String(p.passenger_id) === String(pid) ||
+                    String(p.id) === String(pid),
+            );
+            if (!detailTd) {
+                detailTd = document.createElement("td");
+                detailTd.className = "dt-card-detail-cell";
+                detailTd.setAttribute("colspan", "12");
+                tr.appendChild(detailTd);
+            }
+            detailTd.innerHTML = buildExpandedDetailHtml(pass, state);
+        } else if (detailTd) {
+            detailTd.remove();
+        }
+    }
+
+    function syncExpandedRowsInDOM() {
+        if (!tableWrapperEl || displayMode !== "cards") return;
+        const rows = tableWrapperEl.querySelectorAll("tbody tr.dt-card-row");
+        rows.forEach((tr) => {
+            const pid = tr.getAttribute("data-passenger-id");
+            if (!pid) return;
+            const state = expandedCards.get(String(pid));
+            applyRowExpansionDOM(tr, pid, state);
+        });
+    }
+
+    async function toggleCardDetail(passengerId, saleId, trEl) {
+        const pid = String(passengerId);
+        const current = expandedCards.get(pid);
+
+        if (current?.open) {
+            expandedCards.set(pid, { ...current, open: false });
+            applyRowExpansionDOM(trEl, pid, expandedCards.get(pid));
+            return;
+        }
+
+        const pass = processedData.find(
+            (p) =>
+                String(p.passenger_id) === pid || String(p.id) === pid,
+        );
+        if (!pass) return;
+
+        const loadingState = { open: true, loading: true, payments: [] };
+        expandedCards.set(pid, loadingState);
+        applyRowExpansionDOM(trEl, pid, loadingState);
+
+        const payments = await fetchPassengerPaidPayments(pid, saleId, pass);
+        const latest = expandedCards.get(pid);
+        if (latest && latest.open) {
+            const loadedState = { open: true, loading: false, payments };
+            expandedCards.set(pid, loadedState);
+            const currentTr =
+                tableWrapperEl?.querySelector(
+                    `tbody tr.dt-card-row[data-passenger-id="${CSS.escape(pid)}"]`,
+                ) || trEl;
+            applyRowExpansionDOM(currentTr, pid, loadedState);
+        }
+    }
+
+    // Modal de Detalle de Pagos (para modo Tabla)
     async function handleViewDetail(event) {
         const detail = event.detail || {};
         const passengerId = detail.passenger_id || detail.id;
@@ -348,57 +654,32 @@
         loadingModal = true;
         passengerPayments = [];
 
-        try {
-            let queryParts = [
-                `passenger_id=${passengerId}`,
-                `company_id=${CompanyId}`,
-            ];
-            if (saleId || pass.sale_id) {
-                queryParts.push(`sale_id=${saleId || pass.sale_id}`);
-            }
+        passengerPayments = await fetchPassengerPaidPayments(
+            passengerId,
+            saleId,
+            pass,
+        );
+        loadingModal = false;
+    }
 
-            const res = await api.getData(
-                "payment",
-                "",
-                queryParts.join("&"),
-                "",
-                schemaName,
-            );
-            console.log("res", res);
-            let allRows = [];
-            if (res.status === "success" && Array.isArray(res.data)) {
-                allRows = res.data;
-            } else if (pass.all_payments && Array.isArray(pass.all_payments)) {
-                allRows = pass.all_payments;
-            }
+    function handleTableActionClick(e) {
+        const btn = e.target.closest('button[data-action="view-payment-detail"]');
+        if (!btn) return;
+        const passengerId = btn.getAttribute("data-passenger-id");
+        const saleId = btn.getAttribute("data-sale-id");
+        if (!passengerId) return;
 
-            // Filtrar únicamente los registros que tengan State / Status "Pagado"
-            passengerPayments = allRows.filter((p) => {
-                const stateVal = (p.state || p.status || "")
-                    .toString()
-                    .trim()
-                    .toLowerCase();
-                return (
-                    stateVal === "pagado" ||
-                    p.state === "Pagado" ||
-                    p.status === "Pagado"
-                );
+        if (displayMode === "cards") {
+            const tr = btn.closest("tr.dt-card-row");
+            toggleCardDetail(passengerId, saleId, tr);
+        } else {
+            handleViewDetail({
+                detail: {
+                    passenger_id: passengerId,
+                    sale_id: saleId,
+                    id: passengerId,
+                },
             });
-        } catch (e) {
-            console.error("Error al obtener detalle de pagos del pasajero:", e);
-            passengerPayments = (pass.all_payments || []).filter((p) => {
-                const stateVal = (p.state || p.status || "")
-                    .toString()
-                    .trim()
-                    .toLowerCase();
-                return (
-                    stateVal === "pagado" ||
-                    p.state === "Pagado" ||
-                    p.status === "Pagado"
-                );
-            });
-        } finally {
-            loadingModal = false;
         }
     }
 
@@ -473,6 +754,7 @@
 
     onDestroy(() => {
         document.removeEventListener("view-payment-detail", handleViewDetail);
+        if (dataTableInstance) dataTableInstance.destroy();
     });
 </script>
 
@@ -490,24 +772,47 @@
                     pasajeros.
                 </p>
             </div>
-            {#if canExport}
-                <button
-                    type="button"
-                    class="btn-new"
-                    id="export-report"
-                    on:click={exportToExcel}
-                    disabled={loading || processedData.length === 0}
-                    style="background-color: #1cc88a; border-color: #17a673;"
-                >
-                    <i class="fa fa-file-excel-o"></i> Exportar Informe
-                </button>
-            {/if}
+            <div class="header-actions-group">
+                <div class="view-switch" role="group" aria-label="Modo de vista">
+                    <button
+                        type="button"
+                        class="view-switch-btn {displayMode === 'cards' ? 'active' : ''}"
+                        on:click={() => {
+                            displayMode = "cards";
+                            setTimeout(syncExpandedRowsInDOM, 0);
+                        }}
+                        title="Vista en tarjetas"
+                    >
+                        <i class="fa fa-th-large"></i> Tarjetas
+                    </button>
+                    <button
+                        type="button"
+                        class="view-switch-btn {displayMode === 'table' ? 'active' : ''}"
+                        on:click={() => (displayMode = "table")}
+                        title="Vista en tabla"
+                    >
+                        <i class="fa fa-table"></i> Tabla
+                    </button>
+                </div>
+                {#if canExport}
+                    <button
+                        type="button"
+                        class="btn-new"
+                        id="export-report"
+                        on:click={exportToExcel}
+                        disabled={loading || processedData.length === 0}
+                        style="background-color: #1cc88a; border-color: #17a673;"
+                    >
+                        <i class="fa fa-file-excel-o"></i> Exportar Informe
+                    </button>
+                {/if}
+            </div>
         </div>
 
         <!-- Filtros inline -->
-        <div class="card-body p-4 pt-0">
-            <div class="section-title mb-3">Filtro de Ventas</div>
-            <div class="row g-2 align-items-end mb-4">
+        <div class="card-body px-4 pt-0 pb-1">
+            <div class="section-title mb-2">Filtro de Ventas</div>
+            <div class="row g-2 align-items-end mb-2">
                 <div class="col-md-5 col-sm-6 col-xs-12">
                     <div class="form-group-custom">
                         <label for="ventas">Ventas</label>
@@ -527,11 +832,17 @@
                     </div>
                 </div>
             </div>
-            <hr class="my-3" style="border-top: 1px solid #e3e6f0; opacity: 0.8;" />
+            <hr class="mt-2 mb-1" style="border-top: 1px solid #e3e6f0; opacity: 0.8;" />
         </div>
 
-        <!-- Grilla Datatable idéntica al resto del proyecto -->
-        <div class="table-container p-3 pt-0 overflow-auto">
+        <!-- Grilla Datatable (Tarjetas expandibles o Tabla) -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div
+            bind:this={tableWrapperEl}
+            on:click={handleTableActionClick}
+            class="table-container dt-saas-table px-4 pb-3 pt-0 {displayMode === 'cards' ? 'dt-cards-mode' : 'overflow-auto'}"
+        >
             {#key dtData}
                 <table
                     use:initDataTable={dtData}
@@ -752,9 +1063,10 @@
 
 <style>
     .page-wrapper {
-        padding: 24px;
+        padding: 20px;
         background-color: #f8f9fc;
         min-height: calc(100vh - 70px);
+        font-size: 13px;
     }
     .main-card {
         background: white;
@@ -770,23 +1082,28 @@
     .title-with-icon {
         display: flex;
         align-items: center;
-        gap: 15px;
+        gap: 12px;
     }
     .icon-main {
-        font-size: 28px;
+        font-size: 22px;
     }
     .title-with-icon h2 {
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 700;
         color: #2d3748;
     }
     .subtitle {
         color: #718096;
-        font-size: 14px;
+        font-size: 12.5px;
+    }
+
+    .page-wrapper .view-switch-btn {
+        font-size: 12px;
+        padding: 5px 10px;
     }
 
     .section-title {
-        font-size: 0.8rem;
+        font-size: 11.5px;
         font-weight: 700;
         text-transform: uppercase;
         color: #4e73df;
@@ -795,32 +1112,35 @@
         padding-left: 10px;
         display: flex;
         align-items: center;
-        margin-bottom: 15px !important;
+        margin-bottom: 8px !important;
     }
 
-    .form-group-custom {
+    .page-wrapper .form-group-custom {
         display: flex;
         flex-direction: column;
         gap: 4px;
+        margin-bottom: 0 !important;
     }
-    .form-group-custom label {
+    .page-wrapper .form-group-custom label {
         font-weight: 600;
-        font-size: 0.8rem;
+        font-size: 12px !important;
         color: #4a5568;
     }
-    .form-select-custom {
+    .page-wrapper .form-select-custom {
         border: 1px solid #d1d3e2;
-        border-radius: 4px;
-        padding: 6px 12px;
-        font-size: 0.85rem;
+        border-radius: 8px !important;
+        padding: 5px 10px !important;
+        font-size: 12.5px !important;
         transition:
             border-color 0.2s,
             box-shadow 0.2s;
         width: 100%;
-        height: 38px;
-        background-color: #fff;
+        height: 34px;
+        background-color: #fff !important;
+        color: #1e293b !important;
+        color-scheme: light;
     }
-    .form-select-custom:focus {
+    .page-wrapper .form-select-custom:focus {
         border-color: #bac8f3;
         outline: 0;
         box-shadow: 0 0 0 0.2rem rgba(78, 115, 223, 0.25);
@@ -830,12 +1150,13 @@
         background-color: #4e73df;
         color: white;
         border: none;
-        padding: 8px 16px;
+        padding: 7px 14px;
         border-radius: 8px;
+        font-size: 12.5px;
         font-weight: 600;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         cursor: pointer;
         transition: all 0.2s;
     }
@@ -845,30 +1166,49 @@
         box-shadow: 0 4px 12px rgba(78, 115, 223, 0.2);
     }
 
-    /* Table Styles (idénticos a course.svelte, users.svelte, voucher.svelte) */
-    :global(.dataTable-wrapper) {
+    /* Table Styles */
+    .dt-saas-table :global(.datatable-wrapper) {
         font-family: inherit;
+        font-size: 12px;
     }
-    :global(.dataTable-table thead th) {
+    .dt-saas-table :global(.datatable-top) {
+        padding: 4px 2px 10px;
+    }
+    .dt-saas-table :global(.datatable-dropdown label),
+    .dt-saas-table :global(.datatable-info) {
+        font-size: 12px;
+    }
+    .dt-saas-table :global(.datatable-input),
+    .dt-saas-table :global(.datatable-selector) {
+        font-size: 12px;
+        padding: 5px 10px !important;
+    }
+    .dt-saas-table :global(.datatable-pagination a),
+    .dt-saas-table :global(.datatable-pagination button) {
+        font-size: 11.5px;
+        padding: 4px 9px !important;
+    }
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table thead th) {
         border-bottom: 2px solid #edf2f7 !important;
         background: #f8f9fc !important;
-        padding: 15px !important;
-        font-size: 0.8rem;
+        padding: 9px 10px !important;
+        font-size: 11px !important;
         text-transform: uppercase;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.4px;
+        white-space: nowrap;
     }
-    :global(.dataTable-table tbody td) {
-        padding: 12px 15px !important;
-        font-size: 13px;
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table tbody td) {
+        padding: 8px 10px !important;
+        font-size: 12px !important;
         vertical-align: middle;
     }
     :global(.action-buttons-mini) {
         display: flex;
-        gap: 8px;
+        gap: 6px;
     }
     :global(.btn-mini-custom) {
-        width: 32px;
-        height: 32px;
+        width: 30px;
+        height: 30px;
         border-radius: 6px;
         display: flex;
         align-items: center;
@@ -894,12 +1234,13 @@
 
     /* Badges */
     :global(.badge) {
-        padding: 4px 8px;
+        padding: 3px 7px;
         border-radius: 4px;
         font-weight: 600;
         font-size: 11px;
         display: inline-flex;
         align-items: center;
+        line-height: 1.2;
     }
     :global(.bg-success-soft) {
         background-color: rgba(28, 200, 138, 0.15) !important;
@@ -938,6 +1279,9 @@
         border-radius: 12px;
         overflow: hidden;
     }
+    .modal-title {
+        font-size: 15px;
+    }
     .btn-close-custom {
         background: transparent;
         border: none;
@@ -955,10 +1299,10 @@
         background: #6c757d;
         color: white;
         border: 1px solid #6c757d;
-        padding: 8px 20px;
+        padding: 6px 16px;
         border-radius: 6px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         cursor: pointer;
         transition: all 0.2s;
     }
@@ -968,6 +1312,438 @@
     .passenger-summary-box {
         background-color: #f8f9fc;
         border: 1px solid #e3e6f0;
-        font-size: 0.85rem;
+        font-size: 12px;
+    }
+    #modal-compact-view .table th {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    #modal-compact-view .table td {
+        font-size: 12px;
+    }
+
+    /* ==================== BOTÓN VER PAGOS (TABLA / TARJETA) ==================== */
+    :global(.btn-detail-toggle) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 7px;
+        border: 1px solid #dbeafe;
+        background: #eff6ff;
+        color: #2563eb;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.18s ease;
+        white-space: nowrap;
+    }
+    :global(.btn-detail-toggle:hover) {
+        background: #2563eb;
+        color: #ffffff;
+        border-color: #2563eb;
+    }
+    :global(.btn-detail-toggle.is-open) {
+        background: #1e40af;
+        color: #ffffff;
+        border-color: #1e40af;
+    }
+    .dt-saas-table:not(.dt-cards-mode) :global(.dt-card-only-label) {
+        display: none;
+    }
+    .dt-cards-mode :global(.dt-table-only-icon) {
+        display: none;
+    }
+    .dt-cards-mode :global(.dt-card-only-label) {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+    }
+    .dt-saas-table:not(.dt-cards-mode) :global(.dt-card-detail-cell) {
+        display: none !important;
+    }
+
+    /* ==================== TARJETAS HORIZONTALES LISTPAY ==================== */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+        grid-template-columns:
+            minmax(0, 1.8fr)
+            minmax(0, 1.4fr)
+            minmax(0, 1.1fr)
+            minmax(0, 0.9fr)
+            minmax(0, 0.9fr)
+            minmax(0, 0.9fr)
+            max-content;
+        grid-template-rows: auto auto;
+        gap: 8px 14px;
+        padding: 12px 16px;
+    }
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded) {
+        border-color: #93c5fd !important;
+        box-shadow: 0 10px 26px rgba(37, 99, 235, 0.09);
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-card-labeled::before) {
+        font-size: 10px;
+        letter-spacing: 0.04em;
+    }
+
+    /* Fila 1 de la tarjeta: Alumno, Colegio, Curso, A Pagar, Pagado, Saldo, Botón */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+        grid-column: 1;
+        grid-row: 1;
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: 12px;
+        font-weight: 600;
+        color: #334155;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+        grid-column: 3;
+        grid-row: 1;
+        font-size: 12px;
+        color: #475569;
+        font-weight: 500;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+        grid-column: 4;
+        grid-row: 1;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.25;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-7) {
+        grid-column: 5;
+        grid-row: 1;
+        align-items: flex-start;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-8) {
+        grid-column: 6;
+        grid-row: 1;
+        align-items: flex-start;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+        grid-column: 7;
+        grid-row: 1;
+        min-width: max-content !important;
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    /* Fila 2 de la tarjeta: Apoderado, RUT, Nro Últ Pago, Fec Últ Pago, Monto Últ Pago */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-4),
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-3),
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-9),
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-10),
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+        grid-row: 2;
+        padding-top: 8px !important;
+        border-top: 1px dashed #e2e8f0 !important;
+        font-size: 11.5px;
+        color: #475569;
+        font-weight: 500;
+        line-height: 1.25;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+        grid-column: 1;
+        font-weight: 600;
+        color: #334155;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+        grid-column: 2;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-9) {
+        grid-column: 3;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-10) {
+        grid-column: 4;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+        grid-column: 5 / -1;
+        font-weight: 600;
+        color: #1e293b;
+        overflow-wrap: anywhere;
+    }
+
+    /* Panel expandido de Detalle de Pagos dentro de la tarjeta */
+    .dt-cards-mode :global(td.dt-card-detail-cell) {
+        grid-column: 1 / -1;
+        grid-row: 3;
+        border: none !important;
+        padding: 4px 0 0 0 !important;
+        background: transparent !important;
+        white-space: normal !important;
+        min-width: 0;
+    }
+    .dt-cards-mode :global(.card-detail-drawer) {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 12px 14px;
+        animation: expandDrawer 0.2s ease-out;
+    }
+    @keyframes expandDrawer {
+        from {
+            opacity: 0;
+            transform: translateY(-4px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+    .dt-cards-mode :global(.card-detail-header) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px 12px;
+        margin-bottom: 10px;
+    }
+    .dt-cards-mode :global(.card-detail-title) {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        font-weight: 700;
+        color: #1e293b;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    .dt-cards-mode :global(.detail-count-pill) {
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: #dbeafe;
+        color: #1d4ed8;
+        font-size: 10.5px;
+        font-weight: 700;
+        text-transform: none;
+    }
+    .dt-cards-mode :global(.card-detail-meta-chips) {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .dt-cards-mode :global(.detail-meta-chip) {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 6px;
+        padding: 2px 8px;
+        font-size: 11px;
+        color: #475569;
+    }
+    .dt-cards-mode :global(.card-detail-loading) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 14px;
+        color: #64748b;
+        font-size: 12px;
+    }
+    .dt-cards-mode :global(.card-detail-empty) {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        border-radius: 8px;
+        color: #1e40af;
+        font-size: 12px;
+    }
+    .dt-cards-mode :global(.detail-inner-table-wrap) {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        overflow-x: auto;
+    }
+    .dt-cards-mode :global(.detail-inner-table) {
+        display: table !important;
+        width: 100% !important;
+        border-collapse: collapse !important;
+    }
+    .dt-cards-mode :global(.detail-inner-table thead) {
+        display: table-header-group !important;
+    }
+    .dt-cards-mode :global(.detail-inner-table tbody) {
+        display: table-row-group !important;
+    }
+    .dt-cards-mode :global(.detail-inner-table tfoot) {
+        display: table-footer-group !important;
+        background: #f8fafc;
+    }
+    .dt-cards-mode :global(.detail-inner-table tr) {
+        display: table-row !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        border: none !important;
+        border-bottom: 1px solid #f1f5f9 !important;
+    }
+    .dt-cards-mode :global(.detail-inner-table th) {
+        background: #f1f5f9 !important;
+        color: #475569 !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        padding: 6px 10px !important;
+        border-bottom: 1px solid #e2e8f0 !important;
+    }
+    .dt-cards-mode :global(.detail-inner-table td) {
+        display: table-cell !important;
+        padding: 6px 10px !important;
+        font-size: 11.5px !important;
+        border: none !important;
+        vertical-align: middle;
+        white-space: nowrap;
+    }
+    .dt-cards-mode :global(.detail-comp-pill) {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        font-weight: 600;
+        background: #f1f5f9;
+        color: #334155;
+        padding: 2px 6px;
+        border-radius: 5px;
+    }
+
+    @media (max-width: 1200px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: repeat(4, minmax(0, 1fr)) max-content;
+            grid-template-rows: auto auto auto auto;
+            gap: 8px 12px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+            grid-column: 1 / 3;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 3 / 5;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+            grid-column: 5;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+            grid-column: 1;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+            grid-column: 2;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-7) {
+            grid-column: 3;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-8) {
+            grid-column: 4 / -1;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 1;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+            grid-column: 2;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-9) {
+            grid-column: 3;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-10) {
+            grid-column: 4;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+            grid-column: 5;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(td.dt-card-detail-cell) {
+            grid-row: 4;
+        }
+    }
+
+    @media (max-width: 767px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto;
+            gap: 8px 10px;
+            padding: 12px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+            grid-column: 2;
+            grid-row: 1;
+            justify-self: end;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 1;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+            grid-column: 2;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+            grid-column: 1;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-7) {
+            grid-column: 2;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-8) {
+            grid-column: 1 / -1;
+            grid-row: 4;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4),
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3),
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-9),
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-10),
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+            grid-row: auto;
+            padding-top: 8px !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+            grid-column: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-9) {
+            grid-column: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-10) {
+            grid-column: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+            grid-column: 1 / -1;
+        }
+        .dt-cards-mode :global(td.dt-card-detail-cell) {
+            grid-column: 1 / -1;
+            grid-row: auto;
+        }
     }
 </style>

@@ -16,6 +16,7 @@
     export let idcl = "";
 
     let viewMode = "list";
+    let displayMode = "cards"; // "cards" | "table"
     let isEditing = false;
     let showDeleteModal = false;
     let showDocxModal = false;
@@ -101,10 +102,20 @@
 
     let dataTableInstance = null;
 
+    const dtHeadings = [
+        "Rut",
+        "Razón Social",
+        "Inicio Op.",
+        "Estado",
+        "Modificado",
+        "Acciones",
+    ];
+
     function initDataTable(node, dataConfig) {
         if (dataTableInstance) dataTableInstance.destroy();
         dataTableInstance = new DataTable(node, {
             searchable: true,
+            fixedColumns: false,
             perPage: 10,
             labels: {
                 placeholder: "Buscar empresas...",
@@ -114,19 +125,30 @@
                 noResults: "No se encontraron empresas",
             },
             data: {
-                headings: [
-                    "Rut",
-                    "Razón Social",
-                    "Inicio Op.",
-                    "Estado",
-                    "Modificado",
-                    "Acciones",
-                ],
+                headings: dtHeadings,
                 data: dataConfig,
+            },
+            rowRender: (_row, tr) => {
+                tr.attributes = {
+                    ...(tr.attributes || {}),
+                    class: `${tr.attributes?.class || ""} dt-card-row`.trim(),
+                };
+                if (Array.isArray(tr.childNodes)) {
+                    tr.childNodes.forEach((td, colIdx) => {
+                        if (td && td.nodeName === "TD") {
+                            td.attributes = {
+                                ...(td.attributes || {}),
+                                "data-label": dtHeadings[colIdx] || "",
+                                class: `${td.attributes?.class || ""} dt-card-cell dt-col-${colIdx}`.trim(),
+                            };
+                        }
+                    });
+                }
+                return tr;
             },
         });
         if (dataTableInstance.wrapperDOM) {
-            dataTableInstance.wrapperDOM.style.fontSize = "13px";
+            dataTableInstance.wrapperDOM.style.fontSize = "12px";
         }
         return {
             destroy() {
@@ -450,11 +472,31 @@
                         Administra las empresas y clientes del sistema.
                     </p>
                 </div>
-                <button class="btn-new" on:click={openCreateForm}>
-                    <i class="fa fa-plus"></i> Nueva Empresa
-                </button>
+                <div class="header-actions-group">
+                    <div class="view-switch" role="group" aria-label="Modo de vista">
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'cards' ? 'active' : ''}"
+                            on:click={() => (displayMode = "cards")}
+                            title="Vista en tarjetas"
+                        >
+                            <i class="fa fa-th-large"></i> Tarjetas
+                        </button>
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'table' ? 'active' : ''}"
+                            on:click={() => (displayMode = "table")}
+                            title="Vista en tabla"
+                        >
+                            <i class="fa fa-table"></i> Tabla
+                        </button>
+                    </div>
+                    <button class="btn-new" on:click={openCreateForm}>
+                        <i class="fa fa-plus"></i> Nueva Empresa
+                    </button>
+                </div>
             </div>
-            <div class="table-container p-3 pt-0">
+            <div class="table-container p-3 pt-0 {displayMode === 'cards' ? 'dt-cards-mode' : ''}">
                 {#key dtData}
                     <table
                         use:initDataTable={dtData}
@@ -1436,9 +1478,10 @@
 
 <style>
     .page-wrapper {
-        padding: 24px;
+        padding: 20px;
         background-color: #f8f9fc;
         min-height: calc(100vh - 70px);
+        font-size: 13px;
     }
     .main-card {
         background: white;
@@ -1454,19 +1497,19 @@
     .title-with-icon {
         display: flex;
         align-items: center;
-        gap: 15px;
+        gap: 12px;
     }
     .icon-main {
-        font-size: 28px;
+        font-size: 22px;
     }
     .title-with-icon h2 {
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 700;
         color: #2d3748;
     }
     .subtitle {
         color: #718096;
-        font-size: 14px;
+        font-size: 12.5px;
     }
 
     /* Buttons */
@@ -1474,13 +1517,13 @@
         background-color: #4e73df;
         color: white;
         border: none;
-        padding: 10px 20px;
+        padding: 7px 14px;
         border-radius: 8px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         transition: all 0.2s;
     }
     .btn-new:hover {
@@ -1492,8 +1535,9 @@
         background: #f8f9fc;
         color: #4e73df;
         border: 1px solid #e3e6f0;
-        padding: 8px 16px;
+        padding: 6px 12px;
         border-radius: 8px;
+        font-size: 12.5px;
         font-weight: 600;
         transition: all 0.2s;
     }
@@ -1506,25 +1550,25 @@
         display: flex;
         gap: 2px;
         border-bottom: 1px solid #dee2e6;
-        margin-bottom: 25px;
+        margin-bottom: 20px;
     }
     .tab-btn {
         background: #f8f9fc;
         border: 1px solid #dee2e6;
         border-bottom: none;
-        padding: 8px 16px;
+        padding: 7px 14px;
         color: #4e73df;
         font-weight: 500;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border-radius: 4px 4px 0 0;
         transition: all 0.2s;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         margin-bottom: -1px;
     }
     .tab-btn i {
-        font-size: 0.9rem;
+        font-size: 12.5px;
     }
     .tab-btn:hover {
         background: #eaecf4;
@@ -1542,7 +1586,7 @@
 
     /* Form Elements */
     .section-title {
-        font-size: 0.8rem;
+        font-size: 11.5px;
         font-weight: 700;
         text-transform: uppercase;
         color: #4e73df;
@@ -1551,7 +1595,7 @@
         padding-left: 10px;
         display: flex;
         align-items: center;
-        margin-bottom: 15px !important;
+        margin-bottom: 12px !important;
     }
     .form-group-custom {
         display: flex;
@@ -1560,15 +1604,15 @@
     }
     .form-group-custom label {
         font-weight: 600;
-        font-size: 0.8rem;
+        font-size: 12px;
         color: #4a5568;
     }
     .form-control-custom,
     .form-select-custom {
         border: 1px solid #d1d3e2;
         border-radius: 4px;
-        padding: 6px 12px;
-        font-size: 0.85rem;
+        padding: 5px 10px;
+        font-size: 12.5px;
         transition:
             border-color 0.2s,
             box-shadow 0.2s;
@@ -1602,7 +1646,7 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border: 1px solid #0069d9;
         transition: all 0.2s;
         order: 1;
@@ -1620,7 +1664,7 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border: 1px solid #1a1e21;
         order: 2;
         display: flex;
@@ -1648,31 +1692,334 @@
     }
 
     /* Global Table Overrides */
+    .header-actions-group {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .view-switch {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 9px;
+        background: #f1f5f9;
+        border: 1px solid #e2e8f0;
+        gap: 2px;
+    }
+    .view-switch-btn {
+        border: none;
+        background: transparent;
+        color: #64748b;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 5px 10px;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+        transition: all 0.18s ease;
+    }
+    .view-switch-btn:hover {
+        color: #1e293b;
+    }
+    .view-switch-btn.active {
+        background: #ffffff;
+        color: #4e73df;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    :global(.datatable-wrapper),
     :global(.dataTable-wrapper) {
         font-family: inherit;
+        font-size: 12px;
         overflow-x: auto;
     }
+    :global(.datatable-top),
+    :global(.datatable-bottom) {
+        padding: 6px 2px 10px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        color: #475569;
+    }
+    :global(.datatable-dropdown label),
+    :global(.datatable-info) {
+        color: #475569 !important;
+        font-size: 12px;
+    }
+    :global(.datatable-input) {
+        background-color: #ffffff !important;
+        color: #1e293b !important;
+        color-scheme: light;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 5px 10px !important;
+        font-size: 12px;
+        outline: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    :global(.datatable-input::placeholder) {
+        color: #94a3b8 !important;
+        opacity: 1;
+    }
+    :global(.datatable-input:focus) {
+        border-color: #4e73df;
+        box-shadow: 0 0 0 3px rgba(78, 115, 223, 0.15);
+    }
+    :global(.datatable-selector) {
+        background-color: #ffffff !important;
+        color: #1e293b !important;
+        color-scheme: light;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 5px 26px 5px 10px !important;
+        min-width: 60px;
+        font-size: 12px;
+        font-weight: 500;
+        margin-right: 6px;
+        cursor: pointer;
+    }
+    :global(.datatable-selector option) {
+        background-color: #ffffff !important;
+        color: #1e293b !important;
+    }
+    :global(.datatable-table),
     :global(.dataTable-table) {
         width: 100% !important;
         white-space: nowrap !important;
     }
+    :global(.datatable-table th),
+    :global(.datatable-table td),
+    :global(.datatable-table a),
     :global(.dataTable-table th),
     :global(.dataTable-table td),
     :global(.dataTable-table a) {
         white-space: nowrap !important;
     }
+    :global(.datatable-table thead th),
     :global(.dataTable-table thead th) {
         border-bottom: 2px solid #edf2f7 !important;
         background: #f8f9fc !important;
-        padding: 15px !important;
+        padding: 9px 10px !important;
+        font-size: 11px !important;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+    :global(.datatable-table tbody td),
+    :global(.dataTable-table tbody td) {
+        padding: 8px 10px !important;
+        font-size: 12px !important;
+        vertical-align: middle;
+    }
+
+    /* ==================== MODO TARJETAS (SIMPLE-DATATABLES) ==================== */
+    .dt-cards-mode :global(.datatable-wrapper) {
+        overflow-x: visible;
+    }
+    .dt-cards-mode :global(.datatable-container) {
+        border: none !important;
+    }
+    .dt-cards-mode :global(.datatable-table) {
+        display: block !important;
+        border-collapse: separate !important;
+        margin-bottom: 0 !important;
+    }
+    .dt-cards-mode :global(.datatable-table thead) {
+        display: none !important;
+    }
+    .dt-cards-mode :global(.datatable-table tbody) {
+        display: flex !important;
+        flex-direction: column;
+        gap: 10px;
+        padding: 4px 0 10px;
+    }
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+        display: grid !important;
+        grid-template-columns: minmax(200px, 2.2fr) minmax(120px, 1.1fr) minmax(110px, 1fr) minmax(150px, 1.3fr) auto auto;
+        gap: 8px 14px;
+        align-items: center;
+        width: 100%;
+        background: #ffffff !important;
+        border: 1px solid #e2e8f0 !important;
+        border-radius: 12px;
+        padding: 12px 16px;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+        transition:
+            transform 0.16s ease,
+            box-shadow 0.16s ease,
+            border-color 0.16s ease;
+    }
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:hover) {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
+        border-color: #cbd5e1 !important;
+        background: #ffffff !important;
+    }
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row > td.dt-card-cell) {
+        border: none !important;
+        padding: 0 !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        white-space: normal !important;
+        width: auto !important;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+    /* Etiqueta superior sutil para cada campo */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-0::before),
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-1::before),
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-2::before),
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-4::before) {
+        content: attr(data-label);
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #94a3b8;
+        font-weight: 700;
+        line-height: 1.1;
+    }
+    /* Orden horizontal simulando columnas dentro de la tarjeta larga */
+    /* Razón Social */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+        grid-column: 1;
+        grid-row: 1;
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.25;
+        word-break: break-word;
+    }
+    /* RUT */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+    }
+    /* Inicio Op. */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+        grid-column: 3;
+        grid-row: 1;
+        font-size: 12px;
+        color: #334155;
+        font-weight: 500;
+    }
+    /* Modificado */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+        grid-column: 4;
+        grid-row: 1;
+        font-size: 11.5px;
+        color: #475569;
+        font-weight: 500;
+    }
+    /* Estado */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+        grid-column: 5;
+        grid-row: 1;
+        align-items: flex-end;
+        justify-content: center;
+    }
+    /* Acciones */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+        grid-column: 6;
+        grid-row: 1;
+        align-items: flex-end;
+        justify-content: center;
+    }
+    /* Estado vacío / sin resultados */
+    .dt-cards-mode :global(.datatable-table tbody tr:has(td.datatable-empty)) {
+        display: block !important;
+        width: 100%;
+        background: #f8fafc !important;
+        border: 1px dashed #cbd5e1 !important;
+        border-radius: 12px;
+        padding: 32px 16px;
+        text-align: center;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.datatable-empty) {
+        display: block;
+        border: none !important;
+        background: transparent !important;
+        color: #64748b;
+        font-size: 12.5px;
+    }
+    /* Paginación moderna */
+    :global(.datatable-pagination a),
+    :global(.datatable-pagination button) {
+        border-radius: 8px !important;
+        border: 1px solid #e2e8f0 !important;
+        background: #ffffff;
+        color: #475569 !important;
+        font-weight: 600;
+        font-size: 11.5px;
+        margin-left: 4px !important;
+        padding: 4px 9px !important;
+        transition: all 0.15s ease;
+    }
+    :global(.datatable-pagination a:hover),
+    :global(.datatable-pagination button:hover) {
+        background: #f1f5f9 !important;
+        color: #1e293b !important;
+    }
+    :global(.datatable-pagination .datatable-active a),
+    :global(.datatable-pagination .datatable-active button) {
+        background: #4e73df !important;
+        border-color: #4e73df !important;
+        color: #ffffff !important;
+    }
+
+    @media (max-width: 991px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: 1fr auto;
+            grid-template-rows: auto auto auto auto;
+            gap: 10px 14px;
+            padding: 16px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+            grid-column: 2;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+            grid-column: 1 / -1;
+            grid-row: 2;
+            padding-bottom: 8px !important;
+            border-bottom: 1px dashed #e2e8f0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+            grid-column: 1;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 2;
+            grid-row: 3;
+            text-align: right;
+            align-items: flex-end;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+            grid-column: 1 / -1;
+            grid-row: 4;
+            padding-top: 10px !important;
+            border-top: 1px solid #f1f5f9 !important;
+            align-items: flex-end;
+        }
     }
     :global(.action-buttons-mini) {
         display: flex;
         gap: 8px;
     }
     :global(.btn-mini-custom) {
-        width: 34px;
-        height: 34px;
+        width: 30px;
+        height: 30px;
         border-radius: 8px;
         display: flex;
         align-items: center;
@@ -1710,7 +2057,7 @@
     }
     .error-text {
         color: #e74a3b;
-        font-size: 0.75rem;
+        font-size: 11px;
         margin-top: 4px;
         font-weight: 600;
     }
@@ -1749,7 +2096,7 @@
         list-style: none;
         padding-left: 0;
         margin-bottom: 0;
-        font-size: 0.85rem;
+        font-size: 12.5px;
     }
     .docx-var-list li {
         padding: 5px 0;
@@ -1761,7 +2108,7 @@
         border-bottom: none;
     }
     .badge-code {
-        font-size: 0.75rem;
+        font-size: 11px;
         background: #eef2ff;
         color: #4338ca;
         padding: 2px 6px;

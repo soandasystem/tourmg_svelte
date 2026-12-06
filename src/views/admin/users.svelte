@@ -7,9 +7,13 @@
     import api from "../../lib/apis.js";
     import dayjs from "dayjs";
     import Swal from "sweetalert2";
-    import { hasPermissionPrograms } from "../../lib/utils";
+    import {
+        hasPermissionPrograms,
+        createCardRowRenderer,
+    } from "../../lib/utils";
 
     let viewMode = "list";
+    let displayMode = "cards"; // "cards" | "table"
     let isEditing = false;
     let showDeleteModal = false;
     let itemIdToDelete = null;
@@ -78,12 +82,24 @@
     });
 
     let dataTableInstance = null;
+
+    const dtHeadings = [
+        "Usuario",
+        "Nombre",
+        "Perfil",
+        "Estado",
+        "Fecha Actualización",
+        "Modificador",
+        "Acciones",
+    ];
+
     // Directiva para DataTable
     function initDataTable(node, dataConfig) {
         if (dataTableInstance) dataTableInstance.destroy();
         dataTableInstance = new DataTable(node, {
             searchable: true,
             sortable: true,
+            fixedColumns: false,
             perPage: 10,
             labels: {
                 placeholder: "Buscar usuarios...",
@@ -93,20 +109,13 @@
                 noResults: "No se encontraron usuarios",
             },
             data: {
-                headings: [
-                    "Usuario",
-                    "Nombre",
-                    "Perfil",
-                    "Estado",
-                    "Fecha Actualización",
-                    "Modificador",
-                    "Acciones",
-                ],
+                headings: dtHeadings,
                 data: dataConfig,
             },
+            rowRender: createCardRowRenderer(dtHeadings, [0, 1, 2, 4, 5]),
         });
         if (dataTableInstance.wrapperDOM) {
-            dataTableInstance.wrapperDOM.style.fontSize = "13px";
+            dataTableInstance.wrapperDOM.style.fontSize = "12px";
         }
         return {
             destroy() {
@@ -328,13 +337,33 @@
                         Administra las cuentas de usuario y sus permisos.
                     </p>
                 </div>
-                {#if hasPermissionPrograms(rol, "users", "INSERT")}
-                    <button class="btn-new" on:click={openCreateForm}>
-                        <i class="fa fa-plus"></i> Nuevo Usuario
-                    </button>
-                {/if}
+                <div class="header-actions-group">
+                    <div class="view-switch" role="group" aria-label="Modo de vista">
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'cards' ? 'active' : ''}"
+                            on:click={() => (displayMode = "cards")}
+                            title="Vista en tarjetas"
+                        >
+                            <i class="fa fa-th-large"></i> Tarjetas
+                        </button>
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'table' ? 'active' : ''}"
+                            on:click={() => (displayMode = "table")}
+                            title="Vista en tabla"
+                        >
+                            <i class="fa fa-table"></i> Tabla
+                        </button>
+                    </div>
+                    {#if hasPermissionPrograms(rol, "users", "INSERT")}
+                        <button class="btn-new" on:click={openCreateForm}>
+                            <i class="fa fa-plus"></i> Nuevo Usuario
+                        </button>
+                    {/if}
+                </div>
             </div>
-            <div class="table-container p-3 pt-0">
+            <div class="table-container dt-saas-table p-3 pt-0 {displayMode === 'cards' ? 'dt-cards-mode' : ''}">
                 {#key dtData}
                     <table
                         use:initDataTable={dtData}
@@ -566,9 +595,10 @@
 
 <style>
     .page-wrapper {
-        padding: 24px;
+        padding: 20px;
         background-color: #f8f9fc;
         min-height: calc(100vh - 70px);
+        font-size: 13px;
     }
     .main-card {
         background: white;
@@ -584,31 +614,31 @@
     .title-with-icon {
         display: flex;
         align-items: center;
-        gap: 15px;
+        gap: 12px;
     }
     .icon-main {
-        font-size: 28px;
+        font-size: 22px;
     }
     .title-with-icon h2 {
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 700;
         color: #2d3748;
     }
     .subtitle {
         color: #718096;
-        font-size: 14px;
+        font-size: 12.5px;
     }
     .btn-new {
         background-color: #4e73df;
         color: white;
         border: none;
-        padding: 10px 20px;
+        padding: 7px 14px;
         border-radius: 8px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         transition: all 0.2s;
     }
     .btn-new:hover {
@@ -620,8 +650,9 @@
         background: #f8f9fc;
         color: #4e73df;
         border: 1px solid #e3e6f0;
-        padding: 8px 16px;
+        padding: 6px 12px;
         border-radius: 8px;
+        font-size: 12.5px;
         font-weight: 600;
         transition: all 0.2s;
     }
@@ -630,7 +661,7 @@
     }
 
     .section-title {
-        font-size: 0.8rem;
+        font-size: 11.5px;
         font-weight: 700;
         text-transform: uppercase;
         color: #4e73df;
@@ -639,7 +670,7 @@
         padding-left: 10px;
         display: flex;
         align-items: center;
-        margin-bottom: 15px !important;
+        margin-bottom: 12px !important;
     }
     .form-group-custom {
         display: flex;
@@ -648,15 +679,15 @@
     }
     .form-group-custom label {
         font-weight: 600;
-        font-size: 0.8rem;
+        font-size: 12px;
         color: #4a5568;
     }
     .form-control-custom,
     .form-select-custom {
         border: 1px solid #d1d3e2;
         border-radius: 4px;
-        padding: 6px 12px;
-        font-size: 0.85rem;
+        padding: 5px 10px;
+        font-size: 12.5px;
         transition:
             border-color 0.2s,
             box-shadow 0.2s;
@@ -754,8 +785,8 @@
         gap: 8px;
     }
     :global(.btn-mini-custom) {
-        width: 34px;
-        height: 34px;
+        width: 30px;
+        height: 30px;
         border-radius: 8px;
         display: flex;
         align-items: center;
@@ -792,6 +823,170 @@
         color: #822727;
     }
 
+    /* Layout de tarjetas horizontales para Usuarios */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+        grid-template-columns:
+            minmax(0, 1.7fr)
+            minmax(0, 1fr)
+            minmax(0, 1fr)
+            minmax(0, 1.25fr)
+            minmax(0, 0.9fr)
+            max-content
+            max-content;
+        gap: 12px 16px;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+        grid-column: 1;
+        grid-row: 1;
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.25;
+        word-break: break-word;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+        grid-column: 3;
+        grid-row: 1;
+        font-size: 12px;
+        color: #334155;
+        font-weight: 500;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+        grid-column: 4;
+        grid-row: 1;
+        font-size: 11.5px;
+        color: #475569;
+        font-weight: 500;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+        grid-column: 5;
+        grid-row: 1;
+        font-size: 12px;
+        color: #334155;
+        font-weight: 500;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+        grid-column: 6;
+        grid-row: 1;
+        min-width: max-content !important;
+        white-space: nowrap !important;
+        align-items: center;
+        justify-content: center;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+        grid-column: 7;
+        grid-row: 1;
+        min-width: max-content !important;
+        white-space: nowrap !important;
+        align-items: flex-end;
+        justify-content: center;
+    }
+    @media (max-width: 1200px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: repeat(4, minmax(0, 1fr)) max-content max-content;
+            grid-template-rows: auto auto;
+            gap: 10px 14px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 1 / 5;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+            grid-column: 5;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+            grid-column: 6;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0),
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2),
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4),
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+            grid-row: 2;
+            padding-top: 10px !important;
+            border-top: 1px dashed #e2e8f0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+            grid-column: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+            grid-column: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+            grid-column: 4 / -1;
+        }
+    }
+    @media (max-width: 767px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: 1fr auto;
+            grid-template-rows: auto auto auto auto;
+            gap: 10px 14px;
+            padding: 16px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+            grid-column: 2;
+            grid-row: 1;
+            justify-self: end;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+            grid-column: 1;
+            grid-row: 2;
+            padding-top: 0 !important;
+            border-top: none !important;
+            padding-bottom: 8px !important;
+            border-bottom: 1px dashed #e2e8f0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+            grid-column: 2;
+            grid-row: 2;
+            text-align: right;
+            align-items: flex-end;
+            padding-top: 0 !important;
+            border-top: none !important;
+            padding-bottom: 8px !important;
+            border-bottom: 1px dashed #e2e8f0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 1;
+            grid-row: 3;
+            padding-top: 0 !important;
+            border-top: none !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+            grid-column: 2;
+            grid-row: 3;
+            text-align: right;
+            align-items: flex-end;
+            padding-top: 0 !important;
+            border-top: none !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+            grid-column: 1 / -1;
+            grid-row: 4;
+            padding-top: 10px !important;
+            border-top: 1px solid #f1f5f9 !important;
+            align-items: flex-end;
+        }
+    }
+
     /* Actions */
     .form-actions {
         display: flex;
@@ -805,7 +1000,7 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border: 1px solid #0069d9;
         transition: all 0.2s;
         order: 1;
@@ -823,7 +1018,7 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border: 1px solid #1a1e21;
         order: 2;
         display: flex;

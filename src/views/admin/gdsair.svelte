@@ -982,21 +982,22 @@
 
 <style>
     .gdsair-container {
-        padding: 15px;
+        padding: 20px;
         background-color: #f8f9fc;
         min-height: 100%;
+        font-size: 13px;
     }
 
     .main-title {
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 700;
-        color: #333;
+        color: #2d3748;
         letter-spacing: -0.3px;
     }
 
     .subtitle {
-        font-size: 13px;
-        color: #858796;
+        font-size: 12.5px;
+        color: #718096;
     }
 
     .search-card {
@@ -1015,10 +1016,10 @@
     .form-select {
         border: 1px solid #d1d3e2;
         border-radius: 6px;
-        font-size: 0.88rem;
+        font-size: 12.5px;
         color: #495057;
         background-color: #fff;
-        padding: 7px 12px;
+        padding: 5px 10px;
         transition:
             border-color 0.15s ease-in-out,
             box-shadow 0.15s ease-in-out;
@@ -1033,7 +1034,7 @@
     }
 
     .control-label {
-        font-size: 0.82rem;
+        font-size: 12px;
         color: #4e5154;
     }
 

@@ -175,7 +175,7 @@
             },
         });
         if (dataTableInstance.wrapperDOM) {
-            dataTableInstance.wrapperDOM.style.fontSize = "13px";
+            dataTableInstance.wrapperDOM.style.fontSize = "12px";
         }
         return {
             destroy() {
@@ -433,7 +433,7 @@
                     </button>
                 {/if}
             </div>
-            <div class="table-container p-3 pt-0 overflow-auto">
+            <div class="table-container dt-saas-table px-4 pb-3 pt-0 overflow-auto">
                 {#key dtData}
                     <table
                         use:initDataTable={dtData}
@@ -1004,9 +1004,10 @@
 
 <style>
     .page-wrapper {
-        padding: 24px;
+        padding: 20px;
         background-color: #f8f9fc;
         min-height: calc(100vh - 70px);
+        font-size: 13px;
     }
     .main-card {
         background: white;
@@ -1022,31 +1023,31 @@
     .title-with-icon {
         display: flex;
         align-items: center;
-        gap: 15px;
+        gap: 12px;
     }
     .icon-main {
-        font-size: 28px;
+        font-size: 22px;
     }
     .title-with-icon h2 {
-        font-size: 22px;
+        font-size: 19px;
         font-weight: 700;
         color: #2d3748;
     }
     .subtitle {
         color: #718096;
-        font-size: 14px;
+        font-size: 12.5px;
     }
     .btn-new {
         background-color: #4e73df;
         color: white;
         border: none;
-        padding: 10px 20px;
+        padding: 7px 14px;
         border-radius: 8px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         transition: all 0.2s;
     }
     .btn-new:hover {
@@ -1058,8 +1059,9 @@
         background: #f8f9fc;
         color: #4e73df;
         border: 1px solid #e3e6f0;
-        padding: 8px 16px;
+        padding: 6px 12px;
         border-radius: 8px;
+        font-size: 12.5px;
         font-weight: 600;
         transition: all 0.2s;
     }
@@ -1082,13 +1084,13 @@
     .nav-tabs-custom .nav-link {
         border: none;
         background: none;
-        padding: 0.75rem 0.5rem;
+        padding: 0.6rem 0.5rem;
         font-weight: 600;
         color: #64748b;
         cursor: pointer;
         position: relative;
         transition: all 0.3s ease;
-        font-size: 0.95rem;
+        font-size: 12.5px;
     }
 
     .nav-tabs-custom .nav-link:hover {
@@ -1118,20 +1120,20 @@
     }
     .form-group-custom label {
         font-weight: 600;
-        font-size: 0.8rem;
+        font-size: 12px;
         color: #4a5568;
     }
     .form-control-custom,
     .form-select-custom {
         border: 1px solid #d1d3e2;
         border-radius: 4px;
-        padding: 6px 12px;
-        font-size: 0.85rem;
+        padding: 5px 10px;
+        font-size: 12.5px;
         transition:
             border-color 0.2s,
             box-shadow 0.2s;
         width: 100%;
-        height: 38px;
+        height: 34px;
         background-color: #fff;
     }
     .form-control-custom:focus,
@@ -1162,8 +1164,8 @@
         gap: 8px;
     }
     :global(.btn-mini-custom) {
-        width: 32px;
-        height: 32px;
+        width: 30px;
+        height: 30px;
         border-radius: 6px;
         display: flex;
         align-items: center;
@@ -1231,15 +1233,15 @@
     .btn-save {
         background: #007bff;
         color: white;
-        padding: 8px 20px;
+        padding: 6px 16px;
         border-radius: 6px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         border: 1px solid #0069d9;
         transition: all 0.2s;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
     }
     .btn-save:hover {
         background: #0069d9;
@@ -1249,14 +1251,14 @@
     .btn-cancel {
         background: #212529;
         color: white;
-        padding: 8px 20px;
+        padding: 6px 16px;
         border-radius: 6px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         border: 1px solid #1a1e21;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         transition: all 0.2s;
     }
     .btn-cancel:hover {
@@ -1326,10 +1328,10 @@
         background: #f1f5f9;
         color: #475569;
         border: 1px solid #e2e8f0;
-        padding: 8px 20px;
+        padding: 6px 16px;
         border-radius: 6px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         cursor: pointer;
         transition: all 0.2s;
     }
@@ -1341,10 +1343,10 @@
         background: #e74a3b;
         color: white;
         border: 1px solid #e74a3b;
-        padding: 8px 20px;
+        padding: 6px 16px;
         border-radius: 6px;
         font-weight: 600;
-        font-size: 0.9rem;
+        font-size: 12.5px;
         cursor: pointer;
         transition: all 0.2s;
     }
@@ -1375,7 +1377,7 @@
     }
     .error-text {
         color: #e74a3b;
-        font-size: 0.75rem;
+        font-size: 11px;
         margin-top: 4px;
         font-weight: 600;
     }

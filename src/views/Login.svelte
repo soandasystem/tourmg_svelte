@@ -1,5 +1,5 @@
 <script>
-    import { onMount } from "svelte";
+    import { onMount, onDestroy } from "svelte";
     import { navigate } from "svelte-routing";
     import CryptoJS from "crypto-js";
     import api, { fetchServiceData, ROOT_URL } from "../lib/apis";
@@ -45,6 +45,11 @@
     let code_company = "";
     let schema_name = "global";
 
+    // Estado puramente visual para mostrar/ocultar contraseñas
+    let showPassword = false;
+    let showNewPassword = false;
+    let showConfirmPassword = false;
+
     // Configuración base (como en el PHP)
     const IMAGE_BASE = import.meta.env.VITE_FRURL || "http://localhost:5173";
     const HASH_KEY = "749d50a656fb9";
@@ -86,6 +91,10 @@
         secureStorage.removeItem("_us_");
         clearOpeningStore();
         fetchData();
+    });
+
+    onDestroy(() => {
+        if (otpCountdownInterval) clearInterval(otpCountdownInterval);
     });
 
     function handleImageError() {
@@ -365,6 +374,14 @@
         confirmPassword = "";
         userId = null;
         resetLoginType = "";
+        showPassword = false;
+        showNewPassword = false;
+        showConfirmPassword = false;
+        if (otpCountdownInterval) {
+            clearInterval(otpCountdownInterval);
+            otpCountdownInterval = null;
+        }
+        otpSecondsLeft = 0;
     }
 
     function handleOtpInput(event, index) {
@@ -671,10 +688,11 @@
     }
 </script>
 
-<!-- Bootstrap CSS e Icons desde CDN (aunque idealmente se instalan, se respetan los links del usuario) -->
 <svelte:head>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
     <link
-        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
         rel="stylesheet"
     />
     <link
@@ -683,133 +701,312 @@
     />
 </svelte:head>
 
-<div class="split-container">
-    <!-- Columna izquierda: Imagen -->
-    <div class="left-panel">
-        <div class="image-wrapper {imageLoaded ? 'loaded' : ''}">
-            {#if companyImage && !imageError}
-                <img
-                    src={companyImage}
-                    alt="Logo Empresa"
-                    class="img-fluid logo-img"
-                    on:load={() => (imageLoaded = true)}
-                    on:error={handleImageError}
-                />
-            {:else}
-                <div class="fallback-logo">
-                    <i class="bi bi-building"></i>
-                    <span>{companyImage}</span>
-                </div>
-            {/if}
-        </div>
-    </div>
+<div class="saas-login-shell">
+    <!-- Panel izquierdo: Identidad corporativa & SaaS Showcase -->
+    <aside class="brand-panel">
+        <div class="brand-bg-grid" aria-hidden="true"></div>
+        <div class="brand-glow brand-glow-top" aria-hidden="true"></div>
+        <div class="brand-glow brand-glow-bottom" aria-hidden="true"></div>
 
-    <!-- Columna derecha: Login -->
-    <div class="right-panel">
-        <div class="form-wrapper">
-            <h1 class="form-header">
-                {#if currentStep.startsWith("forgot")}
-                    Recuperar Clave
-                {:else}
-                    Bienvenido
+        <div class="brand-content">
+            <div class="brand-top-bar">
+                <span class="saas-pill">
+                    <span class="saas-pill-dot"></span>
+                    <span>TourManager Cloud</span>
+                </span>
+            </div>
+
+            <div class="brand-hero">
+                <div class="logo-stage {imageLoaded || !companyImage || imageError ? 'loaded' : ''}">
+                    {#if companyImage && !imageError}
+                        <div class="logo-card">
+                            <img
+                                src={companyImage}
+                                alt="Logo Empresa"
+                                class="logo-img"
+                                on:load={() => (imageLoaded = true)}
+                                on:error={handleImageError}
+                            />
+                        </div>
+                    {:else}
+                        <div class="fallback-logo-card">
+                            <div class="fallback-icon-box">
+                                <i class="bi bi-compass"></i>
+                            </div>
+                            <div class="fallback-brand-text">
+                                <span class="fallback-brand-name">
+                                    {code_company && code_company !== "GRL_999" ? code_company : "TourManager"}
+                                </span>
+                                <span class="fallback-brand-tag">Travel Operations Platform</span>
+                            </div>
+                        </div>
+                    {/if}
+                </div>
+
+                <div class="brand-copy">
+                    <h2 class="brand-headline">
+                        Gestión integral para viajes y giras de estudio
+                    </h2>
+                    <p class="brand-subcopy">
+                        Centraliza reservas, pagos en línea, fichas médicas y operación en terreno desde un único entorno seguro.
+                    </p>
+                </div>
+
+                <div class="brand-features">
+                    <div class="feature-item">
+                        <span class="feature-icon"><i class="bi bi-shield-check"></i></span>
+                        <div class="feature-text">
+                            <strong>Acceso multi-perfil</strong>
+                            <span>Operadores, apoderados y encargados</span>
+                        </div>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-icon"><i class="bi bi-key"></i></span>
+                        <div class="feature-text">
+                            <strong>Ingreso ágil y verificado</strong>
+                            <span>Credenciales, código de acceso y OTP</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="brand-footer">
+                <span class="security-note">
+                    <i class="bi bi-lock-fill"></i>
+                    Sesión cifrada y protegida
+                </span>
+                {#if code_company}
+                    <span class="tenant-badge">{code_company}</span>
                 {/if}
-            </h1>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Panel derecho: Flujo de autenticación -->
+    <main class="auth-panel">
+        <div class="auth-wrapper">
+            <!-- Encabezado contextual -->
+            <header class="auth-header">
+                {#if currentStep === "selection"}
+                    <span class="step-badge">Portal de Acceso</span>
+                    <h1 class="auth-title">Bienvenido</h1>
+                    <p class="auth-subtitle">
+                        Selecciona el método para ingresar a tu cuenta o viaje asignado.
+                    </p>
+                {:else if currentStep === "user"}
+                    <span class="step-badge">Paso 1 de 2 • Credenciales</span>
+                    <h1 class="auth-title">Iniciar sesión</h1>
+                    <p class="auth-subtitle">
+                        Ingresa tu nombre de usuario o RUT de apoderado para continuar.
+                    </p>
+                {:else if currentStep === "password"}
+                    <span class="step-badge">Paso 2 de 2 • Verificación</span>
+                    <h1 class="auth-title">Ingresa tu clave</h1>
+                    <p class="auth-subtitle">
+                        Confirma tu contraseña para acceder a la plataforma.
+                    </p>
+                {:else if currentStep === "accessCode"}
+                    <span class="step-badge">Acceso Directo</span>
+                    <h1 class="auth-title">Código de acceso</h1>
+                    <p class="auth-subtitle">
+                        Introduce el código asignado a tu viaje o grupo.
+                    </p>
+                {:else if currentStep === "forgotUser"}
+                    <span class="step-badge step-badge-amber">Recuperación • 1 de 3</span>
+                    <h1 class="auth-title">Recuperar clave</h1>
+                    <p class="auth-subtitle">
+                        Te enviaremos un código de verificación de 6 dígitos a tu correo registrado.
+                    </p>
+                {:else if currentStep === "forgotCode"}
+                    <span class="step-badge step-badge-amber">Recuperación • 2 de 3</span>
+                    <h1 class="auth-title">Verifica tu correo</h1>
+                    <p class="auth-subtitle">
+                        Ingresa el código de 6 dígitos que enviamos a tu bandeja de entrada.
+                    </p>
+                {:else if currentStep === "forgotReset"}
+                    <span class="step-badge step-badge-amber">Recuperación • 3 de 3</span>
+                    <h1 class="auth-title">Nueva contraseña</h1>
+                    <p class="auth-subtitle">
+                        Define una nueva clave segura para restablecer tu acceso.
+                    </p>
+                {/if}
+            </header>
 
             {#if errorMessage}
-                <div class="alert alert-danger text-center" role="alert">
-                    {errorMessage}
+                <div class="saas-alert fade-in" role="alert">
+                    <i class="bi bi-exclamation-circle-fill"></i>
+                    <span>{errorMessage}</span>
                 </div>
             {/if}
 
             <!-- Selección inicial -->
             {#if currentStep === "selection"}
-                <div id="selectionCard" class="card fade-in">
-                    <div class="text-center mb-4">
-                        <p>¿Cómo deseas ingresar?</p>
-                    </div>
-                    <div class="d-grid gap-2">
+                <div id="selectionCard" class="auth-card fade-in">
+                    <p class="selection-prompt">¿Cómo deseas ingresar?</p>
+                    <div class="method-list">
                         <button
                             type="button"
-                            class="btn btn-primary"
-                            on:click={() => (currentStep = "user")}
+                            class="method-option method-option-primary"
+                            on:click={() => {
+                                errorMessage = "";
+                                currentStep = "user";
+                            }}
                         >
-                            Ingresar con Usuario y Clave
+                            <span class="method-icon method-icon-primary">
+                                <i class="bi bi-person-badge"></i>
+                            </span>
+                            <span class="method-body">
+                                <span class="method-title">Ingresar con Usuario y Clave</span>
+                                <span class="method-desc">Equipo administrativo, vendedores y apoderados</span>
+                            </span>
+                            <i class="bi bi-chevron-right method-arrow"></i>
                         </button>
+
                         <button
                             type="button"
-                            class="btn btn-secondary"
-                            on:click={() => (currentStep = "accessCode")}
+                            class="method-option"
+                            on:click={() => {
+                                errorMessage = "";
+                                currentStep = "accessCode";
+                            }}
                         >
-                            Ingresar con Código de Acceso
+                            <span class="method-icon method-icon-neutral">
+                                <i class="bi bi-key"></i>
+                            </span>
+                            <span class="method-body">
+                                <span class="method-title">Ingresar con Código de Acceso</span>
+                                <span class="method-desc">Acceso rápido para encargados y apertura de viaje</span>
+                            </span>
+                            <i class="bi bi-chevron-right method-arrow"></i>
                         </button>
                     </div>
                 </div>
             {/if}
 
-            <!-- Formulario usuario + clave -->
+            <!-- Formulario usuario -->
             {#if currentStep === "user"}
-                <div id="userCard" class="card fade-in">
-                    <div class="mb-3 text-start">
-                        <label for="username" class="form-label">Usuario</label>
-                        <div class="input-group">
-                            <span class="input-group-text"
-                                ><i class="fa fa-user"></i></span
-                            >
-                            <input
-                                type="text"
-                                class="form-control"
-                                id="username"
-                                bind:value={username}
-                                placeholder="Ingresa tu usuario"
-                                required
-                            />
-                        </div>
-                    </div>
-                    <div class="d-grid gap-2">
-                        <button
-                            type="button"
-                            class="btn btn-primary"
-                            on:click={handleNextToPassword}>Siguiente</button
-                        >
-                        <button
-                            type="button"
-                            class="btn btn-link enlace-gris"
-                            on:click={resetSteps}>Volver</button
-                        >
-                    </div>
-                </div>
-            {/if}
-
-            {#if currentStep === "password"}
-                <form on:submit|preventDefault={handleLogin}>
-                    <div id="passwordCard" class="card fade-in">
-                        <div class="mb-3 text-start">
-                            <div
-                                class="d-flex justify-content-between align-items-center mb-1"
-                            >
-                                <label for="password" class="form-label mb-0"
-                                    >Clave</label
-                                >
-                            </div>
-                            <div class="input-group">
-                                <span class="input-group-text"
-                                    ><i class="fa fa-lock"></i></span
-                                >
+                <form on:submit|preventDefault={handleNextToPassword}>
+                    <div id="userCard" class="auth-card fade-in">
+                        <div class="field-group">
+                            <label for="username" class="field-label">Usuario o RUT</label>
+                            <div class="saas-input-wrap">
+                                <span class="saas-input-icon">
+                                    <i class="bi bi-person"></i>
+                                </span>
                                 <input
-                                    type="password"
-                                    class="form-control"
-                                    id="password"
-                                    bind:value={password}
-                                    placeholder="Ingresa tu clave"
+                                    type="text"
+                                    class="saas-input"
+                                    id="username"
+                                    bind:value={username}
+                                    placeholder="Ingresa tu usuario"
+                                    autocomplete="username"
                                     required
                                     use:focus
                                 />
                             </div>
                         </div>
-                        <div class="d-grid gap-2">
+
+                        <div class="actions-stack">
                             <button
                                 type="submit"
-                                class="btn btn-success"
+                                class="btn-saas btn-saas-primary"
+                            >
+                                <span>Siguiente</span>
+                                <i class="bi bi-arrow-right"></i>
+                            </button>
+                            <button
+                                type="button"
+                                class="btn-saas btn-saas-ghost"
+                                on:click={resetSteps}
+                            >
+                                <i class="bi bi-arrow-left"></i>
+                                <span>Volver</span>
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            {/if}
+
+            <!-- Formulario clave -->
+            {#if currentStep === "password"}
+                <form on:submit|preventDefault={handleLogin}>
+                    <div id="passwordCard" class="auth-card fade-in">
+                        <div class="identity-chip">
+                            <div class="identity-chip-left">
+                                <span class="identity-avatar">
+                                    <i class="bi bi-person-fill"></i>
+                                </span>
+                                <span class="identity-name">{username}</span>
+                            </div>
+                            <button
+                                type="button"
+                                class="identity-change"
+                                on:click={() => {
+                                    errorMessage = "";
+                                    currentStep = "user";
+                                }}
+                            >
+                                Cambiar
+                            </button>
+                        </div>
+
+                        <div class="field-group">
+                            <div class="field-label-row">
+                                <label for="password" class="field-label mb-0">Clave</label>
+                                <button
+                                    type="button"
+                                    class="forgot-inline-link"
+                                    on:click={() => {
+                                        errorMessage = "";
+                                        currentStep = "forgotUser";
+                                    }}
+                                >
+                                    ¿Olvidaste tu clave?
+                                </button>
+                            </div>
+                            <div class="saas-input-wrap">
+                                <span class="saas-input-icon">
+                                    <i class="bi bi-lock"></i>
+                                </span>
+                                {#if showPassword}
+                                    <input
+                                        type="text"
+                                        class="saas-input"
+                                        id="password"
+                                        bind:value={password}
+                                        placeholder="Ingresa tu clave"
+                                        autocomplete="current-password"
+                                        required
+                                        use:focus
+                                    />
+                                {:else}
+                                    <input
+                                        type="password"
+                                        class="saas-input"
+                                        id="password"
+                                        bind:value={password}
+                                        placeholder="Ingresa tu clave"
+                                        autocomplete="current-password"
+                                        required
+                                        use:focus
+                                    />
+                                {/if}
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    on:click={() => (showPassword = !showPassword)}
+                                    aria-label={showPassword ? "Ocultar clave" : "Mostrar clave"}
+                                    tabindex="-1"
+                                >
+                                    <i class="bi {showPassword ? 'bi-eye-slash' : 'bi-eye'}"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="actions-stack">
+                            <button
+                                type="submit"
+                                class="btn-saas btn-saas-emerald"
                                 disabled={loading}
                             >
                                 {#if loading}
@@ -818,24 +1015,22 @@
                                         role="status"
                                         aria-hidden="true"
                                     ></span>
-                                    Ingresando...
+                                    <span>Ingresando...</span>
                                 {:else}
-                                    Ingresar
+                                    <span>Ingresar</span>
+                                    <i class="bi bi-box-arrow-in-right"></i>
                                 {/if}
                             </button>
                             <button
                                 type="button"
-                                class="btn btn-link enlace-gris"
-                                on:click={() => (currentStep = "user")}
-                                >Volver</button
+                                class="btn-saas btn-saas-ghost"
+                                on:click={() => {
+                                    errorMessage = "";
+                                    currentStep = "user";
+                                }}
                             >
-                            <button
-                                type="button"
-                                class="btn btn-link enlace-gris p-0 text-decoration-none"
-                                style="font-size: 0.85rem;"
-                                on:click={() => (currentStep = "forgotUser")}
-                            >
-                                ¿Olvidaste tu clave?
+                                <i class="bi bi-arrow-left"></i>
+                                <span>Volver</span>
                             </button>
                         </div>
                     </div>
@@ -845,30 +1040,29 @@
             <!-- Formulario código de acceso -->
             {#if currentStep === "accessCode"}
                 <form on:submit|preventDefault={handleLogin}>
-                    <div id="accessCodeCard" class="card fade-in">
-                        <div class="mb-3 text-start">
-                            <label for="accesscode" class="form-label"
-                                >Código de acceso</label
-                            >
-                            <div class="input-group">
-                                <span class="input-group-text"
-                                    ><i class="bi bi-lock"></i></span
-                                >
+                    <div id="accessCodeCard" class="auth-card fade-in">
+                        <div class="field-group">
+                            <label for="accesscode" class="field-label">Código de acceso</label>
+                            <div class="saas-input-wrap">
+                                <span class="saas-input-icon">
+                                    <i class="bi bi-key"></i>
+                                </span>
                                 <input
                                     type="text"
-                                    class="form-control"
+                                    class="saas-input saas-input-code"
                                     id="accesscode"
                                     bind:value={accesscode}
-                                    placeholder="Código de acceso"
+                                    placeholder="Ingresa tu código de acceso"
                                     required
                                     use:focus
                                 />
                             </div>
                         </div>
-                        <div class="d-grid gap-2">
+
+                        <div class="actions-stack">
                             <button
                                 type="submit"
-                                class="btn btn-success"
+                                class="btn-saas btn-saas-emerald"
                                 disabled={loading}
                             >
                                 {#if loading}
@@ -877,36 +1071,40 @@
                                         role="status"
                                         aria-hidden="true"
                                     ></span>
-                                    Ingresando...
+                                    <span>Ingresando...</span>
                                 {:else}
-                                    Ingresar
+                                    <span>Ingresar</span>
+                                    <i class="bi bi-arrow-right"></i>
                                 {/if}
                             </button>
                             <button
                                 type="button"
-                                class="btn btn-link enlace-gris"
-                                on:click={resetSteps}>Volver</button
+                                class="btn-saas btn-saas-ghost"
+                                on:click={resetSteps}
                             >
+                                <i class="bi bi-arrow-left"></i>
+                                <span>Volver</span>
+                            </button>
                         </div>
                     </div>
                 </form>
             {/if}
 
-            <!-- Pasos de recuperación de contraseña dentro del formulario -->
+            <!-- Pasos de recuperación de contraseña: Paso 1 -->
             {#if currentStep === "forgotUser"}
                 <form on:submit|preventDefault={handleForgotUser}>
-                    <div class="card fade-in">
-                        <div class="mb-3 text-start">
-                            <label class="form-label" for="forgotUser"
-                                >Usuario o RUT de Apoderado</label
-                            >
-                            <div class="input-group">
-                                <span class="input-group-text"
-                                    ><i class="fa fa-user"></i></span
-                                >
+                    <div class="auth-card fade-in">
+                        <div class="field-group">
+                            <label class="field-label" for="forgotUser">
+                                Usuario o RUT de Apoderado
+                            </label>
+                            <div class="saas-input-wrap">
+                                <span class="saas-input-icon">
+                                    <i class="bi bi-person"></i>
+                                </span>
                                 <input
                                     id="forgotUser"
-                                    class="form-control"
+                                    class="saas-input"
                                     placeholder="Ingresa tu usuario o rut"
                                     bind:value={forgotUsername}
                                     required
@@ -914,38 +1112,48 @@
                                 />
                             </div>
                         </div>
-                        <div class="d-grid gap-2">
+
+                        <div class="actions-stack">
                             <button
                                 type="submit"
-                                class="btn btn-primary"
+                                class="btn-saas btn-saas-primary"
                                 disabled={loading}
                             >
-                                {#if loading}<span
+                                {#if loading}
+                                    <span
                                         class="spinner-border spinner-border-sm"
                                         role="status"
                                         aria-hidden="true"
-                                    ></span> Enviando...{:else}Enviar código{/if}
+                                    ></span>
+                                    <span>Enviando...</span>
+                                {:else}
+                                    <i class="bi bi-envelope"></i>
+                                    <span>Enviar código</span>
+                                {/if}
                             </button>
                             <button
                                 type="button"
-                                class="btn btn-link enlace-gris"
-                                on:click={resetSteps}>Volver</button
+                                class="btn-saas btn-saas-ghost"
+                                on:click={resetSteps}
                             >
+                                <i class="bi bi-arrow-left"></i>
+                                <span>Volver</span>
+                            </button>
                         </div>
                     </div>
                 </form>
             {/if}
 
+            <!-- Pasos de recuperación de contraseña: Paso 2 (OTP 6 dígitos) -->
             {#if currentStep === "forgotCode"}
                 <form on:submit|preventDefault={handleVerifyCode}>
-                    <div class="card fade-in">
-                        <div class="mb-3 text-start">
-                            <label class="form-label mb-1" for="otp-0"
-                                >Código de verificación</label
-                            >
-                            <p class="text-muted small mb-3">
-                                Ingresa el código de 6 dígitos enviado a tu
-                                correo:
+                    <div class="auth-card fade-in">
+                        <div class="field-group">
+                            <label class="field-label" for="otp-0">
+                                Código de verificación
+                            </label>
+                            <p class="otp-helper-text">
+                                Ingresa el código de 6 dígitos enviado a tu correo:
                             </p>
                             <div
                                 class="otp-container"
@@ -958,22 +1166,21 @@
                                         inputmode="numeric"
                                         pattern="[0-9]*"
                                         maxlength="1"
-                                        class="otp-input"
+                                        class="otp-input {digit ? 'filled' : ''}"
                                         bind:this={otpInputs[i]}
                                         value={digit}
                                         on:input={(e) => handleOtpInput(e, i)}
-                                        on:keydown={(e) =>
-                                            handleOtpKeyDown(e, i)}
+                                        on:keydown={(e) => handleOtpKeyDown(e, i)}
                                         autocomplete="one-time-code"
                                     />
                                 {/each}
                             </div>
 
                             <!-- Contador regresivo de expiración -->
-                            <div class="otp-timer mt-3 text-center">
+                            <div class="otp-timer">
                                 {#if otpSecondsLeft > 0}
                                     <span class="otp-timer-text {otpSecondsLeft < 120 ? 'expiring' : ''}">
-                                        <i class="fa fa-clock-o me-1"></i>
+                                        <i class="bi bi-clock"></i>
                                         El código expira en
                                         <strong>
                                             {String(Math.floor(otpSecondsLeft / 60)).padStart(2, "0")}:{String(otpSecondsLeft % 60).padStart(2, "0")}
@@ -981,111 +1188,176 @@
                                     </span>
                                 {:else}
                                     <span class="otp-timer-text expired">
-                                        <i class="fa fa-times-circle me-1"></i>
+                                        <i class="bi bi-x-circle"></i>
                                         El código ha expirado.
                                     </span>
                                 {/if}
                             </div>
                         </div>
-                        <div class="d-grid gap-2 mt-2">
+
+                        <div class="actions-stack">
                             {#if otpSecondsLeft > 0}
-                                <button type="submit" class="btn btn-primary"
-                                    >Verificar código</button
-                                >
+                                <button type="submit" class="btn-saas btn-saas-primary">
+                                    <span>Verificar código</span>
+                                    <i class="bi bi-check2-circle"></i>
+                                </button>
                             {:else}
                                 <button
                                     type="button"
-                                    class="btn btn-warning"
+                                    class="btn-saas btn-saas-amber"
                                     on:click={resetSteps}
                                 >
-                                    <i class="fa fa-refresh me-1"></i>Solicitar nuevo código
+                                    <i class="bi bi-arrow-clockwise"></i>
+                                    <span>Solicitar nuevo código</span>
                                 </button>
                             {/if}
                             <button
                                 type="button"
-                                class="btn btn-link enlace-gris"
-                                on:click={resetSteps}>Volver</button
+                                class="btn-saas btn-saas-ghost"
+                                on:click={resetSteps}
                             >
+                                <i class="bi bi-arrow-left"></i>
+                                <span>Volver</span>
+                            </button>
                         </div>
                     </div>
                 </form>
             {/if}
 
-
+            <!-- Pasos de recuperación de contraseña: Paso 3 -->
             {#if currentStep === "forgotReset"}
                 <form on:submit|preventDefault={handleResetPassword}>
-                    <div class="card fade-in">
-                        <div class="mb-3 text-start">
-                            <label class="form-label" for="newPassword"
-                                >Nueva contraseña</label
-                            >
-                            <div class="input-group">
-                                <span class="input-group-text"
-                                    ><i class="fa fa-lock"></i></span
+                    <div class="auth-card fade-in">
+                        <div class="field-group">
+                            <label class="field-label" for="newPassword">
+                                Nueva contraseña
+                            </label>
+                            <div class="saas-input-wrap">
+                                <span class="saas-input-icon">
+                                    <i class="bi bi-lock"></i>
+                                </span>
+                                {#if showNewPassword}
+                                    <input
+                                        type="text"
+                                        id="newPassword"
+                                        class="saas-input"
+                                        bind:value={newPassword}
+                                        placeholder="Nueva contraseña"
+                                        autocomplete="new-password"
+                                        required
+                                        use:focus
+                                    />
+                                {:else}
+                                    <input
+                                        type="password"
+                                        id="newPassword"
+                                        class="saas-input"
+                                        bind:value={newPassword}
+                                        placeholder="Nueva contraseña"
+                                        autocomplete="new-password"
+                                        required
+                                        use:focus
+                                    />
+                                {/if}
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    on:click={() => (showNewPassword = !showNewPassword)}
+                                    aria-label={showNewPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                                    tabindex="-1"
                                 >
-                                <input
-                                    type="password"
-                                    id="newPassword"
-                                    class="form-control"
-                                    bind:value={newPassword}
-                                    placeholder="Nueva contraseña"
-                                    required
-                                    use:focus
-                                />
+                                    <i class="bi {showNewPassword ? 'bi-eye-slash' : 'bi-eye'}"></i>
+                                </button>
                             </div>
                         </div>
-                        <div class="mb-3 text-start">
-                            <label class="form-label" for="confirmPassword"
-                                >Confirmar contraseña</label
-                            >
-                            <div class="input-group">
-                                <span class="input-group-text"
-                                    ><i class="fa fa-lock"></i></span
+
+                        <div class="field-group">
+                            <label class="field-label" for="confirmPassword">
+                                Confirmar contraseña
+                            </label>
+                            <div class="saas-input-wrap">
+                                <span class="saas-input-icon">
+                                    <i class="bi bi-shield-lock"></i>
+                                </span>
+                                {#if showConfirmPassword}
+                                    <input
+                                        type="text"
+                                        id="confirmPassword"
+                                        class="saas-input"
+                                        bind:value={confirmPassword}
+                                        placeholder="Confirmar contraseña"
+                                        autocomplete="new-password"
+                                        required
+                                    />
+                                {:else}
+                                    <input
+                                        type="password"
+                                        id="confirmPassword"
+                                        class="saas-input"
+                                        bind:value={confirmPassword}
+                                        placeholder="Confirmar contraseña"
+                                        autocomplete="new-password"
+                                        required
+                                    />
+                                {/if}
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    on:click={() => (showConfirmPassword = !showConfirmPassword)}
+                                    aria-label={showConfirmPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                                    tabindex="-1"
                                 >
-                                <input
-                                    type="password"
-                                    id="confirmPassword"
-                                    class="form-control"
-                                    bind:value={confirmPassword}
-                                    placeholder="Confirmar contraseña"
-                                    required
-                                />
+                                    <i class="bi {showConfirmPassword ? 'bi-eye-slash' : 'bi-eye'}"></i>
+                                </button>
                             </div>
                         </div>
-                        <div class="d-grid gap-2">
+
+                        <div class="actions-stack">
                             <button
                                 type="submit"
-                                class="btn btn-success"
+                                class="btn-saas btn-saas-emerald"
                                 disabled={loading}
                             >
-                                {#if loading}<span
+                                {#if loading}
+                                    <span
                                         class="spinner-border spinner-border-sm"
                                         role="status"
                                         aria-hidden="true"
-                                    ></span> Actualizando...{:else}Cambiar
-                                    contraseña{/if}
+                                    ></span>
+                                    <span>Actualizando...</span>
+                                {:else}
+                                    <i class="bi bi-check-lg"></i>
+                                    <span>Cambiar contraseña</span>
+                                {/if}
                             </button>
                             <button
                                 type="button"
-                                class="btn btn-link enlace-gris"
-                                on:click={resetSteps}>Volver</button
+                                class="btn-saas btn-saas-ghost"
+                                on:click={resetSteps}
                             >
+                                <i class="bi bi-arrow-left"></i>
+                                <span>Volver</span>
+                            </button>
                         </div>
                     </div>
                 </form>
             {/if}
+
+            <footer class="auth-footer">
+                <span>Acceso seguro • TourManager SaaS</span>
+            </footer>
         </div>
-    </div>
+    </main>
 </div>
 
 <style>
-    /* Estilos globales para html/body */
     :global(html),
     :global(body) {
         height: 100%;
         margin: 0;
         overflow-x: hidden;
-        background-color: #f0f2f5;
+        background-color: #f8fafc;
+        color: #0f172a;
         font-family:
             "Inter",
             -apple-system,
@@ -1093,216 +1365,383 @@
             "Segoe UI",
             Roboto,
             sans-serif;
+        -webkit-font-smoothing: antialiased;
     }
 
-    .split-container {
-        height: 100vh;
+    .saas-login-shell {
+        min-height: 100vh;
+        width: 100%;
         display: flex;
         flex-direction: row;
-        width: 100vw;
+        background-color: #f8fafc;
     }
 
-    .left-panel {
-        flex: 0.8; /* Hacemos este panel un poco más estrecho para mover todo a la izquierda */
-        background-color: #ffffff;
-        background-image: radial-gradient(
-                at 0% 0%,
-                hsla(210, 100%, 98%, 1) 0,
-                transparent 50%
-            ),
-            radial-gradient(
-                at 50% 0%,
-                hsla(210, 100%, 96%, 1) 0,
-                transparent 50%
-            ),
-            radial-gradient(
-                at 100% 0%,
-                hsla(210, 100%, 98%, 1) 0,
-                transparent 50%
-            );
-        display: flex;
-        align-items: center;
-        justify-content: flex-start; /* Alineamos al inicio (izquierda) */
-        padding: 60px 0 60px 10%; /* Mucho padding a la derecha para empujarlo a la izquierda */
+    /* ==================== PANEL IZQUIERDO (BRAND SAAS) ==================== */
+    .brand-panel {
         position: relative;
+        flex: 0 0 46%;
+        background: linear-gradient(155deg, #0b1120 0%, #0f172a 55%, #111c33 100%);
+        color: #f8fafc;
+        display: flex;
+        flex-direction: column;
+        padding: 40px 48px;
         overflow: hidden;
     }
 
-    .left-panel::after {
-        content: "";
+    .brand-bg-grid {
         position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background: radial-gradient(
-            circle at center,
-            transparent 0%,
-            rgba(255, 255, 255, 0.8) 100%
-        );
+        inset: 0;
+        background-image:
+            linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+        background-size: 36px 36px;
+        mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
+        -webkit-mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
         pointer-events: none;
     }
 
-    .right-panel {
-        flex: 1.2; /* Aumentamos el peso del lado derecho */
+    .brand-glow {
+        position: absolute;
+        border-radius: 999px;
+        filter: blur(80px);
+        pointer-events: none;
+        opacity: 0.45;
+    }
+
+    .brand-glow-top {
+        width: 360px;
+        height: 360px;
+        top: -110px;
+        left: -90px;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.45), transparent 70%);
+    }
+
+    .brand-glow-bottom {
+        width: 400px;
+        height: 400px;
+        bottom: -140px;
+        right: -120px;
+        background: radial-gradient(circle, rgba(37, 99, 235, 0.45), transparent 70%);
+    }
+
+    .brand-content {
+        position: relative;
+        z-index: 1;
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 32px;
+    }
+
+    .brand-top-bar {
         display: flex;
         align-items: center;
-        justify-content: flex-start;
-        padding: 30px 40px 30px 5%; /* Acercamos el formulario más al centro */
-        background-color: #f0f2f5;
-        z-index: 1;
+        justify-content: space-between;
     }
 
-    .image-wrapper {
-        opacity: 0;
-        transform: scale(0.95) translateY(10px);
-        transition: all 1s cubic-bezier(0.22, 1, 0.36, 1);
-        width: 100%;
+    .saas-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #e2e8f0;
+        backdrop-filter: blur(8px);
+    }
+
+    .saas-pill-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background-color: #38bdf8;
+        box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
+    }
+
+    .brand-hero {
         display: flex;
-        justify-content: center;
+        flex-direction: column;
+        gap: 28px;
+        max-width: 460px;
+        margin: auto 0;
     }
 
-    .image-wrapper.loaded {
+    .logo-stage {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+        transition: all 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .logo-stage.loaded {
         opacity: 1;
-        transform: scale(1) translateY(0);
+        transform: translateY(0) scale(1);
+    }
+
+    .logo-card {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(255, 255, 255, 0.96);
+        padding: 20px 28px;
+        border-radius: 18px;
+        box-shadow:
+            0 20px 40px rgba(2, 6, 23, 0.35),
+            0 0 0 1px rgba(255, 255, 255, 0.14);
+        max-width: 100%;
     }
 
     .logo-img {
-        max-width: 80%;
-        max-height: 80%;
+        max-width: 240px;
+        max-height: 110px;
+        width: auto;
+        height: auto;
         object-fit: contain;
-        filter: drop-shadow(0 20px 40px rgba(0, 0, 0, 0.06));
+        display: block;
     }
 
-    .fallback-logo {
+    .fallback-logo-card {
+        display: inline-flex;
+        align-items: center;
+        gap: 14px;
+        padding: 14px 20px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        backdrop-filter: blur(10px);
+    }
+
+    .fallback-icon-box {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #2563eb, #38bdf8);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.4rem;
+        color: #ffffff;
+        box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
+    }
+
+    .fallback-brand-text {
         display: flex;
         flex-direction: column;
+    }
+
+    .fallback-brand-name {
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: #ffffff;
+        letter-spacing: -0.02em;
+    }
+
+    .fallback-brand-tag {
+        font-size: 0.76rem;
+        color: #94a3b8;
+    }
+
+    .brand-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .brand-headline {
+        margin: 0;
+        font-size: 1.85rem;
+        font-weight: 700;
+        line-height: 1.22;
+        letter-spacing: -0.03em;
+        color: #ffffff;
+    }
+
+    .brand-subcopy {
+        margin: 0;
+        font-size: 0.95rem;
+        line-height: 1.6;
+        color: #94a3b8;
+    }
+
+    .brand-features {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        padding-top: 8px;
+    }
+
+    .feature-item {
+        display: flex;
         align-items: center;
-        color: #adb5bd;
+        gap: 14px;
+        padding: 12px 16px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(148, 163, 184, 0.12);
     }
 
-    .fallback-logo i {
-        font-size: 5rem;
+    .feature-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        background: rgba(56, 189, 248, 0.12);
+        color: #38bdf8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.05rem;
+        flex-shrink: 0;
     }
 
-    .form-wrapper {
+    .feature-text {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+    }
+
+    .feature-text strong {
+        font-size: 0.86rem;
+        font-weight: 600;
+        color: #f1f5f9;
+    }
+
+    .feature-text span {
+        font-size: 0.78rem;
+        color: #94a3b8;
+    }
+
+    .brand-footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding-top: 16px;
+        border-top: 1px solid rgba(148, 163, 184, 0.12);
+        font-size: 0.78rem;
+        color: #64748b;
+    }
+
+    .security-note {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #94a3b8;
+    }
+
+    .tenant-badge {
+        padding: 3px 10px;
+        border-radius: 6px;
+        background: rgba(148, 163, 184, 0.1);
+        color: #cbd5e1;
+        font-weight: 600;
+        font-size: 0.72rem;
+        letter-spacing: 0.04em;
+    }
+
+    /* ==================== PANEL DERECHO (FORMULARIO) ==================== */
+    .auth-panel {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 40px 24px;
+        background:
+            radial-gradient(circle at top right, rgba(37, 99, 235, 0.04), transparent 45%),
+            #f8fafc;
+    }
+
+    .auth-wrapper {
         width: 100%;
-        max-width: 420px;
-        padding: 20px;
+        max-width: 440px;
+        display: flex;
+        flex-direction: column;
     }
 
-    .card {
+    .auth-header {
+        margin-bottom: 22px;
+        text-align: left;
+    }
+
+    .step-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #eff6ff;
+        border: 1px solid #dbeafe;
+        color: #1d4ed8;
+        font-size: 0.73rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        margin-bottom: 12px;
+    }
+
+    .step-badge-amber {
+        background: #fffbeb;
+        border-color: #fde68a;
+        color: #b45309;
+    }
+
+    .auth-title {
+        margin: 0 0 6px 0;
+        font-size: 1.75rem;
+        font-weight: 700;
+        color: #0f172a;
+        letter-spacing: -0.025em;
+        line-height: 1.2;
+    }
+
+    .auth-subtitle {
+        margin: 0;
+        font-size: 0.9rem;
+        color: #64748b;
+        line-height: 1.5;
+    }
+
+    .saas-alert {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 14px;
+        margin-bottom: 18px;
+        border-radius: 12px;
+        background-color: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #b91c1c;
+        font-size: 0.86rem;
+        font-weight: 500;
+        line-height: 1.4;
+    }
+
+    .saas-alert i {
+        font-size: 1rem;
+        margin-top: 1px;
+        flex-shrink: 0;
+    }
+
+    .auth-card {
         width: 100%;
-        padding: 35px;
-        border-radius: 24px;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.04);
+        padding: 28px;
+        border-radius: 18px;
         background: #ffffff;
-        border: 1px solid rgba(0, 0, 0, 0.03);
-        transition:
-            transform 0.3s ease,
-            box-shadow 0.3s ease;
+        border: 1px solid #e2e8f0;
+        box-shadow:
+            0 1px 2px rgba(15, 23, 42, 0.04),
+            0 12px 32px -4px rgba(15, 23, 42, 0.06);
     }
 
     .fade-in {
-        animation: fadeIn 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-
-    .form-header {
-        font-size: 2.2rem;
-        font-weight: 800;
-        margin-bottom: 2.5rem;
-        color: #1a1a1a;
-        text-align: center;
-        letter-spacing: -0.5px;
-    }
-
-    .form-label {
-        font-weight: 600;
-        color: #4a5568;
-        font-size: 0.9rem;
-        margin-bottom: 0.6rem;
-    }
-
-    .input-group-text {
-        background-color: #f8fafc;
-        border-right: none;
-        color: #64748b;
-        padding-left: 1.2rem;
-        border-radius: 12px 0 0 12px;
-    }
-
-    .form-control {
-        padding: 12px 1rem;
-        font-size: 1rem;
-        border-radius: 0 12px 12px 0;
-        background-color: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-left: none;
-        transition: all 0.2s ease;
-    }
-
-    .input-group-text {
-        background-color: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-right: none;
-        color: #64748b;
-        padding-left: 1.2rem;
-        border-radius: 12px 0 0 12px;
-    }
-
-    .form-control:focus {
-        outline: none;
-        box-shadow: none;
-        background-color: #f8fafc;
-        border-color: #e2e8f0;
-    }
-
-    .btn {
-        padding: 12px;
-        font-weight: 600;
-        border-radius: 12px;
-        transition: all 0.2s ease;
-    }
-
-    .btn-primary {
-        background-color: #0d6efd;
-        border: none;
-        box-shadow: 0 4px 12px rgba(13, 110, 253, 0.2);
-    }
-
-    .btn-primary:hover {
-        background-color: #0b5ed7;
-        transform: translateY(-1px);
-        box-shadow: 0 6px 15px rgba(13, 110, 253, 0.25);
-    }
-
-    .btn-secondary {
-        background-color: #f1f5f9;
-        border: none;
-        color: #475569;
-    }
-
-    .btn-secondary:hover {
-        background-color: #e2e8f0;
-        color: #1e293b;
-    }
-
-    .btn-success {
-        background-color: #10b981;
-        border: none;
-        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
-    }
-
-    .btn-success:hover {
-        background-color: #059669;
-        transform: translateY(-1px);
-        box-shadow: 0 6px 15px rgba(16, 185, 129, 0.25);
+        animation: fadeIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
     @keyframes fadeIn {
         from {
             opacity: 0;
-            transform: translateY(10px);
+            transform: translateY(8px);
         }
         to {
             opacity: 1;
@@ -1310,69 +1749,425 @@
         }
     }
 
-    .enlace-gris {
-        text-decoration: none;
-        color: #64748b;
-        font-size: 0.9rem;
-        font-weight: 500;
-        transition: color 0.2s;
+    /* ==================== SELECCIÓN INICIAL ==================== */
+    .selection-prompt {
+        margin: 0 0 16px 0;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #475569;
     }
 
-    .enlace-gris:hover {
-        color: #1e293b;
-    }
-
-    /* Estilos para el código OTP de 6 dígitos */
-    .otp-container {
+    .method-list {
         display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .method-option {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 15px 16px;
+        border-radius: 14px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        text-align: left;
+        cursor: pointer;
+        transition: all 0.18s ease;
+    }
+
+    .method-option:hover {
+        border-color: #93c5fd;
+        background: #f8faff;
+        transform: translateY(-1px);
+        box-shadow: 0 6px 16px rgba(37, 99, 235, 0.08);
+    }
+
+    .method-option:active {
+        transform: translateY(0);
+    }
+
+    .method-option-primary {
+        border-color: #dbeafe;
+        background: #f8faff;
+    }
+
+    .method-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.15rem;
+        flex-shrink: 0;
+    }
+
+    .method-icon-primary {
+        background: #2563eb;
+        color: #ffffff;
+        box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+    }
+
+    .method-icon-neutral {
+        background: #f1f5f9;
+        color: #334155;
+        border: 1px solid #e2e8f0;
+    }
+
+    .method-body {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .method-title {
+        font-size: 0.93rem;
+        font-weight: 600;
+        color: #0f172a;
+        line-height: 1.3;
+    }
+
+    .method-desc {
+        font-size: 0.78rem;
+        color: #64748b;
+        line-height: 1.35;
+    }
+
+    .method-arrow {
+        color: #94a3b8;
+        font-size: 1rem;
+        transition: transform 0.18s ease, color 0.18s ease;
+        flex-shrink: 0;
+    }
+
+    .method-option:hover .method-arrow {
+        color: #2563eb;
+        transform: translateX(2px);
+    }
+
+    /* ==================== INPUTS & LABELS ==================== */
+    .identity-chip {
+        display: flex;
+        align-items: center;
         justify-content: space-between;
+        gap: 10px;
+        padding: 8px 12px;
+        margin-bottom: 18px;
+        border-radius: 10px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+    }
+
+    .identity-chip-left {
+        display: flex;
+        align-items: center;
         gap: 8px;
-        margin: 12px 0 16px 0;
+        min-width: 0;
+    }
+
+    .identity-avatar {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        background: #dbeafe;
+        color: #1d4ed8;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.78rem;
+        flex-shrink: 0;
+    }
+
+    .identity-name {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #1e293b;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .identity-change {
+        background: none;
+        border: none;
+        padding: 2px 6px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #2563eb;
+        cursor: pointer;
+        border-radius: 6px;
+        flex-shrink: 0;
+    }
+
+    .identity-change:hover {
+        background: #eff6ff;
+        color: #1d4ed8;
+    }
+
+    .field-group {
+        margin-bottom: 18px;
+        text-align: left;
+    }
+
+    .field-label-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 6px;
+    }
+
+    .field-label {
+        display: block;
+        font-size: 0.83rem;
+        font-weight: 600;
+        color: #334155;
+        margin-bottom: 6px;
+    }
+
+    .forgot-inline-link {
+        background: none;
+        border: none;
+        padding: 0;
+        font-size: 0.8rem;
+        font-weight: 500;
+        color: #2563eb;
+        cursor: pointer;
+        transition: color 0.15s ease;
+    }
+
+    .forgot-inline-link:hover {
+        color: #1d4ed8;
+        text-decoration: underline;
+    }
+
+    .saas-input-wrap {
+        display: flex;
+        align-items: center;
+        background-color: #f8fafc;
+        border: 1px solid #cbd5e1;
+        border-radius: 11px;
+        transition: all 0.18s ease;
+        overflow: hidden;
+    }
+
+    .saas-input-wrap:hover {
+        border-color: #94a3b8;
+    }
+
+    .saas-input-wrap:focus-within {
+        background-color: #ffffff;
+        border-color: #2563eb;
+        box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.14);
+    }
+
+    .saas-input-icon {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding-left: 14px;
+        padding-right: 10px;
+        color: #64748b;
+        font-size: 1rem;
+        flex-shrink: 0;
+    }
+
+    .saas-input-wrap:focus-within .saas-input-icon {
+        color: #2563eb;
+    }
+
+    .saas-input {
+        width: 100%;
+        border: none;
+        outline: none;
+        background: transparent;
+        padding: 11px 14px 11px 0;
+        font-size: 0.95rem;
+        color: #0f172a;
+        font-family: inherit;
+    }
+
+    .saas-input::placeholder {
+        color: #94a3b8;
+    }
+
+    .saas-input-code {
+        letter-spacing: 0.04em;
+        font-weight: 500;
+    }
+
+    .password-toggle {
+        background: none;
+        border: none;
+        padding: 8px 12px;
+        color: #64748b;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1rem;
+        transition: color 0.15s ease;
+    }
+
+    .password-toggle:hover {
+        color: #0f172a;
+    }
+
+    /* ==================== BOTONES SAAS ==================== */
+    .actions-stack {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 22px;
+    }
+
+    .btn-saas {
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 11px 18px;
+        border-radius: 11px;
+        font-size: 0.92rem;
+        font-weight: 600;
+        font-family: inherit;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: all 0.18s ease;
+    }
+
+    .btn-saas:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+        transform: none !important;
+    }
+
+    .btn-saas-primary {
+        background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+        color: #ffffff;
+        box-shadow:
+            0 1px 2px rgba(15, 23, 42, 0.1),
+            0 6px 16px -4px rgba(37, 99, 235, 0.4);
+    }
+
+    .btn-saas-primary:hover:not(:disabled) {
+        background: linear-gradient(180deg, #1d4ed8 0%, #1e40af 100%);
+        transform: translateY(-1px);
+        box-shadow:
+            0 2px 4px rgba(15, 23, 42, 0.12),
+            0 10px 20px -4px rgba(37, 99, 235, 0.45);
+    }
+
+    .btn-saas-emerald {
+        background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        box-shadow:
+            0 1px 2px rgba(15, 23, 42, 0.08),
+            0 6px 16px -4px rgba(16, 185, 129, 0.38);
+    }
+
+    .btn-saas-emerald:hover:not(:disabled) {
+        background: linear-gradient(180deg, #059669 0%, #047857 100%);
+        transform: translateY(-1px);
+        box-shadow:
+            0 2px 4px rgba(15, 23, 42, 0.1),
+            0 10px 20px -4px rgba(16, 185, 129, 0.45);
+    }
+
+    .btn-saas-amber {
+        background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+        color: #ffffff;
+        box-shadow: 0 6px 16px -4px rgba(245, 158, 11, 0.38);
+    }
+
+    .btn-saas-amber:hover:not(:disabled) {
+        background: linear-gradient(180deg, #d97706 0%, #b45309 100%);
+        transform: translateY(-1px);
+    }
+
+    .btn-saas-ghost {
+        background: transparent;
+        color: #64748b;
+        border-color: transparent;
+        padding: 9px 14px;
+        font-size: 0.86rem;
+        font-weight: 500;
+    }
+
+    .btn-saas-ghost:hover:not(:disabled) {
+        background: #f1f5f9;
+        color: #0f172a;
+    }
+
+    /* ==================== OTP 6 DÍGITOS ==================== */
+    .otp-helper-text {
+        margin: 0 0 12px 0;
+        font-size: 0.83rem;
+        color: #64748b;
+        line-height: 1.45;
+    }
+
+    .otp-container {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 8px;
+        margin: 8px 0 14px 0;
     }
 
     .otp-input {
-        width: 48px;
-        height: 54px;
+        width: 100%;
+        height: 52px;
         text-align: center;
-        font-size: 1.4rem;
+        font-size: 1.35rem;
         font-weight: 700;
-        color: #1e293b;
+        color: #0f172a;
         background-color: #f8fafc;
-        border: 2px solid #e2e8f0;
+        border: 1.5px solid #cbd5e1;
         border-radius: 12px;
-        transition: all 0.2s ease;
+        transition: all 0.18s ease;
         outline: none;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .otp-input.filled {
+        border-color: #93c5fd;
+        background-color: #f8faff;
     }
 
     .otp-input:focus {
-        border-color: #0d6efd;
+        border-color: #2563eb;
         background-color: #ffffff;
-        box-shadow: 0 0 0 4px rgba(13, 110, 253, 0.15);
-        transform: translateY(-2px);
+        box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.15);
+        transform: translateY(-1px);
     }
 
-    /* Contador regresivo OTP */
     .otp-timer {
-        font-size: 0.82rem;
+        display: flex;
+        justify-content: center;
+        margin-top: 4px;
+        font-size: 0.8rem;
     }
 
     .otp-timer-text {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        padding: 4px 12px;
-        border-radius: 99px;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
         background-color: #f1f5f9;
-        color: #64748b;
+        color: #475569;
         font-weight: 500;
-        transition: all 0.3s ease;
     }
 
     .otp-timer-text.expiring {
         background-color: #fff7ed;
         color: #c2410c;
         font-weight: 600;
-        animation: pulse-warning 1s ease-in-out infinite;
+        animation: pulse-warning 1.2s ease-in-out infinite;
     }
 
     .otp-timer-text.expired {
@@ -1382,35 +2177,83 @@
     }
 
     @keyframes pulse-warning {
-        0%, 100% { opacity: 1; }
-        50%       { opacity: 0.7; }
+        0%, 100% {
+            opacity: 1;
+        }
+        50% {
+            opacity: 0.7;
+        }
     }
 
-    /* Ajuste para móviles */
-    @media (max-width: 992px) {
-        .split-container {
+    .auth-footer {
+        margin-top: 22px;
+        text-align: center;
+        font-size: 0.76rem;
+        color: #94a3b8;
+    }
+
+    /* ==================== RESPONSIVE ==================== */
+    @media (max-width: 991px) {
+        .saas-login-shell {
             flex-direction: column;
-            height: auto;
-            min-height: 100vh;
         }
-        .left-panel {
-            flex: 0 0 350px;
-            padding: 40px;
+
+        .brand-panel {
+            flex: none;
+            padding: 24px 20px;
         }
-        .right-panel {
-            padding: 40px 20px;
-            justify-content: center; /* En móvil volvemos a centrar */
+
+        .brand-content {
+            gap: 18px;
         }
-        .form-header {
-            font-size: 1.8rem;
+
+        .brand-hero {
+            gap: 16px;
+            max-width: 100%;
+            align-items: center;
+            text-align: center;
         }
-        .otp-container {
-            gap: 4px;
+
+        .brand-headline {
+            font-size: 1.35rem;
         }
+
+        .brand-subcopy,
+        .brand-features,
+        .brand-footer {
+            display: none;
+        }
+
+        .logo-card {
+            padding: 14px 20px;
+            border-radius: 14px;
+        }
+
+        .logo-img {
+            max-width: 180px;
+            max-height: 76px;
+        }
+
+        .auth-panel {
+            padding: 28px 16px 36px;
+            align-items: flex-start;
+        }
+
+        .auth-header {
+            text-align: center;
+        }
+
+        .auth-title {
+            font-size: 1.5rem;
+        }
+
+        .auth-card {
+            padding: 22px 18px;
+        }
+
         .otp-input {
-            width: 40px;
-            height: 48px;
-            font-size: 1.2rem;
+            height: 46px;
+            font-size: 1.15rem;
         }
     }
 </style>

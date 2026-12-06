@@ -433,7 +433,17 @@
 
     .header-section {
         border-bottom: 2px solid #e0e6ed;
-        padding-bottom: 20px;
+        padding-bottom: 16px;
+    }
+    .header-section h2 {
+        font-size: 19px !important;
+        font-weight: 700;
+        color: #2d3748 !important;
+    }
+    .header-section p {
+        font-size: 12.5px !important;
+        color: #718096 !important;
+        margin-bottom: 8px;
     }
 
     .header-line {
@@ -496,10 +506,10 @@
 
     /* Form Styles */
     .custom-input {
-        padding: 8px 12px;
+        padding: 5px 10px;
         border-radius: 8px;
         border: 1px solid #e2e8f0;
-        font-size: 13px;
+        font-size: 12.5px;
         transition: all 0.2s;
     }
 
@@ -531,7 +541,7 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border: 1px solid #0069d9;
         transition: all 0.2s;
         order: 1;
@@ -549,7 +559,7 @@
         padding: 6px 16px;
         border-radius: 4px;
         font-weight: 600;
-        font-size: 0.85rem;
+        font-size: 12.5px;
         border: 1px solid #1a1e21;
         order: 2;
         display: flex;

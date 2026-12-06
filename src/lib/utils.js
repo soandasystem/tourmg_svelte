@@ -150,3 +150,35 @@ export const formatDateSave = (value) => {
 export const formatDateTimeSave = (value) => {
     return dayjs(value).format("YYYY/MM/DD HH:mm")
 };
+
+/**
+ * Crea un rowRender para simple-datatables que etiqueta cada fila y celda
+ * para soportar la vista en tarjetas horizontales.
+ */
+export function createCardRowRenderer(headings = [], labeledIndices = null) {
+    const labeledSet = Array.isArray(labeledIndices)
+        ? new Set(labeledIndices)
+        : null;
+    return (_row, tr) => {
+        tr.attributes = {
+            ...(tr.attributes || {}),
+            class: `${tr.attributes?.class || ""} dt-card-row`.trim(),
+        };
+        if (Array.isArray(tr.childNodes)) {
+            tr.childNodes.forEach((td, colIdx) => {
+                if (td && td.nodeName === "TD") {
+                    const labeledClass =
+                        !labeledSet || labeledSet.has(colIdx)
+                            ? " dt-card-labeled"
+                            : "";
+                    td.attributes = {
+                        ...(td.attributes || {}),
+                        "data-label": headings[colIdx] || "",
+                        class: `${td.attributes?.class || ""} dt-card-cell dt-col-${colIdx}${labeledClass}`.trim(),
+                    };
+                }
+            });
+        }
+        return tr;
+    };
+}
