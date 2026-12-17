@@ -7,7 +7,10 @@
     import dayjs from "dayjs";
     import api from "../../lib/apis.js";
     import Swal from "sweetalert2";
-    import { hasPermissionPrograms } from "../../lib/utils";
+    import {
+        hasPermissionPrograms,
+        createCardRowRenderer,
+    } from "../../lib/utils";
     import MedicalRecordPdf from "../generate_pdf/medicalrecord_pdf.svelte";
     import {
         formatRut,
@@ -18,6 +21,7 @@
     } from "../../lib/utils";
 
     let viewMode = "list";
+    let displayMode = "cards"; // "cards" | "table"
     let isEditing = false;
     let showDeleteModal = false;
     let itemIdToDelete = null;
@@ -25,6 +29,10 @@
     let showMedicalPdf = false;
     let selectedPdfCursoId = null;
     let selectedPdfSaleId = null;
+
+    // Estado de tarjetas expandidas (conserva estado entre búsquedas/paginación)
+    const expandedCards = new Set();
+    let tableWrapperEl = null;
 
     $: idcl = $tenantStore;
     const userData = secureStorage.getItem("_us_") || {};
@@ -121,31 +129,124 @@
             <i class="fa fa-file-pdf-o"></i>
         </button>`;
 
+        const btnExpand = `<button
+            type="button"
+            class="btn-card-expand"
+            data-action="toggle-card-expand"
+            data-course-id="${c.id}"
+            aria-expanded="false"
+            title="Mostrar resto de la información"
+        >
+            <span class="btn-expand-text" style="pointer-events: none">Ver más</span>
+            <i class="fa fa-chevron-down btn-expand-icon" style="pointer-events: none"></i>
+        </button>`;
+
         return [
             c.sale_id,
-            c.rutalumno,
-            c.nombrealumno,
-            c.rutapod,
-            c.nombreapod,
-            c.celular,
-            c.correo,
+            c.rutalumno || "-",
+            c.nombrealumno || "-",
+            c.rutapod || "-",
+            c.nombreapod || "-",
+            c.celular || "-",
+            c.correo || "-",
             formatCurrency(c.vpagar),
-            c.descto,
+            c.descto ?? 0,
             formatCurrency(c.apagar),
             acepta,
             ficha,
             enviocorreo,
             acciones,
+            btnExpand,
+            String(c.id),
         ];
     });
 
     let dataTableInstance = null;
+
+    const dtHeadings = [
+        "Numero Venta",
+        "Rut Alumno",
+        "Nombre Alumno",
+        "Rut Apoderado",
+        "Nombre Apoderado",
+        "Celular",
+        "Email",
+        "Valor",
+        "Descto",
+        "A Pagar",
+        "Contrato",
+        "Ficha Medica",
+        "Correo",
+        "Accion",
+        "",
+        "ID",
+    ];
+
+    const baseCardRowRenderer = createCardRowRenderer(dtHeadings, [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
+    ]);
+
+    function getCellText(cell) {
+        if (!cell) return "";
+        if (cell.text !== undefined && cell.text !== null) return String(cell.text);
+        if (cell.data !== undefined && cell.data !== null) return String(cell.data);
+        return "";
+    }
+
+    function applyRowExpansionDOM(tr, isOpen) {
+        if (!tr) return;
+        tr.classList.toggle("is-expanded", isOpen);
+        const btn = tr.querySelector('button[data-action="toggle-card-expand"]');
+        if (btn) {
+            btn.classList.toggle("is-open", isOpen);
+            btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+            btn.setAttribute(
+                "title",
+                isOpen ? "Ocultar información" : "Mostrar resto de la información",
+            );
+            const textEl = btn.querySelector(".btn-expand-text");
+            const iconEl = btn.querySelector(".btn-expand-icon");
+            if (textEl) textEl.textContent = isOpen ? "Ocultar" : "Ver más";
+            if (iconEl) {
+                iconEl.className = `fa ${isOpen ? "fa-chevron-up" : "fa-chevron-down"} btn-expand-icon`;
+            }
+        }
+    }
+
+    function syncExpandedRowsInDOM() {
+        if (!tableWrapperEl || displayMode !== "cards") return;
+        const rows = tableWrapperEl.querySelectorAll("tbody tr.dt-card-row");
+        rows.forEach((tr) => {
+            const cid = tr.getAttribute("data-course-id");
+            if (!cid) return;
+            applyRowExpansionDOM(tr, expandedCards.has(String(cid)));
+        });
+    }
+
+    function handleTableActionClick(e) {
+        const btn = e.target.closest('button[data-action="toggle-card-expand"]');
+        if (!btn) return;
+        const cid = btn.getAttribute("data-course-id");
+        if (!cid) return;
+        const tr = btn.closest("tr.dt-card-row");
+        const key = String(cid);
+
+        if (expandedCards.has(key)) {
+            expandedCards.delete(key);
+            applyRowExpansionDOM(tr, false);
+        } else {
+            expandedCards.add(key);
+            applyRowExpansionDOM(tr, true);
+        }
+    }
+
     // Directiva para DataTable
     function initDataTable(node, dataConfig) {
         if (dataTableInstance) dataTableInstance.destroy();
         dataTableInstance = new DataTable(node, {
             searchable: true,
             sortable: true,
+            fixedColumns: false,
             perPage: 10,
             labels: {
                 placeholder: "Buscar pasajeros...",
@@ -154,29 +255,34 @@
                 info: "Mostrando {start} a {end} de {rows} registros",
                 noResults: "No se encontraron pasajeros",
             },
+            columns: [
+                { select: [15], hidden: true },
+                { select: [10, 11, 12, 13, 14], sortable: false },
+            ],
             data: {
-                headings: [
-                    "Numero Venta",
-                    "Rut Alumno",
-                    "Nombre Alumno",
-                    "Rut Apoderado",
-                    "Nombre Apoderado",
-                    "Celular",
-                    "Email",
-                    "Valor",
-                    "Descto",
-                    "A Pagar",
-                    "Contrato",
-                    "Ficha Medica",
-                    "Correo",
-                    "Accion",
-                ],
+                headings: dtHeadings,
                 data: dataConfig,
+            },
+            rowRender: (row, tr, index) => {
+                const rendered = baseCardRowRenderer(row, tr, index);
+                const cid = getCellText(row?.cells?.[15]).trim();
+                const isOpen = cid ? expandedCards.has(cid) : false;
+                rendered.attributes = {
+                    ...(rendered.attributes || {}),
+                    "data-course-id": cid,
+                    class: `${rendered.attributes?.class || ""}${isOpen ? " is-expanded" : ""}`.trim(),
+                };
+                return rendered;
             },
         });
         if (dataTableInstance.wrapperDOM) {
             dataTableInstance.wrapperDOM.style.fontSize = "12px";
         }
+
+        const handleSync = () => syncExpandedRowsInDOM();
+        dataTableInstance.on("datatable.init", handleSync);
+        dataTableInstance.on("datatable.update", handleSync);
+
         return {
             destroy() {
                 if (dataTableInstance) {
@@ -222,6 +328,7 @@
                 comunas = Array.isArray(comRes.data) ? comRes.data : [];
                 console.log("Comunas cargadas:", comunas.length);
             }
+            console.log("ventas ", salesRes);
             if (salesRes.status === "success") {
                 sales = Array.isArray(salesRes.data) ? salesRes.data : [];
                 console.log("Ventas cargadas:", sales.length);
@@ -236,7 +343,6 @@
     };
 
     // El filtrado es ahora reactivo arriba ($: filteredComunas)
-
     // Actualizar valores automáticamente al seleccionar una venta
     $: if (courseForm.sale_id && courseForm.sale_id != 0) {
         const selectedSale = sales.find((s) => s.id == courseForm.sale_id);
@@ -274,6 +380,7 @@
             "generate-medical-pdf",
             handleGenerateMedicalPdf,
         );
+        if (dataTableInstance) dataTableInstance.destroy();
     });
     function handleGenerateMedicalPdf(event) {
         selectedPdfCursoId = event.detail.id;
@@ -427,13 +534,42 @@
                         Administra los pasajeros, sus datos y valores.
                     </p>
                 </div>
-                {#if hasPermissionPrograms(rol, "course", "INSERT")}
-                    <button class="btn-new" on:click={openCreateForm}>
-                        <i class="fa fa-plus"></i> Nuevo Pasajero
-                    </button>
-                {/if}
+                <div class="header-actions-group">
+                    <div class="view-switch" role="group" aria-label="Modo de vista">
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'cards' ? 'active' : ''}"
+                            on:click={() => {
+                                displayMode = "cards";
+                                setTimeout(syncExpandedRowsInDOM, 0);
+                            }}
+                            title="Vista en tarjetas"
+                        >
+                            <i class="fa fa-th-large"></i> Tarjetas
+                        </button>
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'table' ? 'active' : ''}"
+                            on:click={() => (displayMode = "table")}
+                            title="Vista en tabla"
+                        >
+                            <i class="fa fa-table"></i> Tabla
+                        </button>
+                    </div>
+                    {#if hasPermissionPrograms(rol, "course", "INSERT")}
+                        <button class="btn-new" on:click={openCreateForm}>
+                            <i class="fa fa-plus"></i> Nuevo Pasajero
+                        </button>
+                    {/if}
+                </div>
             </div>
-            <div class="table-container dt-saas-table px-4 pb-3 pt-0 overflow-auto">
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+                bind:this={tableWrapperEl}
+                on:click={handleTableActionClick}
+                class="table-container dt-saas-table px-4 pb-3 pt-0 {displayMode === 'cards' ? 'dt-cards-mode' : 'overflow-auto'}"
+            >
                 {#key dtData}
                     <table
                         use:initDataTable={dtData}
@@ -1190,18 +1326,345 @@
         color: white;
         border-color: #e74a3b;
     }
-    /* Ancho Columnas */
-    :global(.datatable-table td:nth-child(2)),
-    :global(.datatable-table td:nth-child(3)),
-    :global(.datatable-table td:nth-child(4)),
-    :global(.datatable-table td:nth-child(5)),
-    :global(.datatable-table td:nth-child(8)) {
+    /* Ancho Columnas (solo modo Tabla) */
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table thead th:nth-child(15)),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table tbody td.dt-col-14) {
+        display: none !important;
+    }
+
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(2)),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(3)),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(4)),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(5)),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(8)) {
         white-space: nowrap;
     }
 
-    :global(.datatable-table td:nth-child(14)) {
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(14)) {
         min-width: 160px;
         white-space: nowrap;
+    }
+
+    /* Botón expandir tarjeta */
+    :global(.btn-card-expand) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 11px;
+        border-radius: 8px;
+        border: 1px solid #dbeafe;
+        background: #eff6ff;
+        color: #2563eb;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.18s ease;
+        white-space: nowrap;
+    }
+    :global(.btn-card-expand:hover) {
+        background: #2563eb;
+        color: #ffffff;
+        border-color: #2563eb;
+    }
+    :global(.btn-card-expand.is-open) {
+        background: #1e40af;
+        color: #ffffff;
+        border-color: #1e40af;
+    }
+
+    /* Layout de tarjetas horizontales expandibles para Pasajeros */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+        grid-template-columns:
+            minmax(85px, 0.7fr)
+            minmax(115px, 0.9fr)
+            minmax(170px, 1.6fr)
+            minmax(115px, 0.9fr)
+            minmax(170px, 1.6fr)
+            max-content;
+        gap: 10px 14px;
+        padding: 12px 16px;
+    }
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded) {
+        border-color: #93c5fd !important;
+        box-shadow: 0 10px 26px rgba(78, 115, 223, 0.1);
+    }
+
+    /* Ocultar el resto de la información cuando la tarjeta está colapsada */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-5),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-6),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-7),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-8),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-9),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-10),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-11),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-12),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-13) {
+        display: none !important;
+    }
+
+    /* Fila 1 siempre visible: Nro Venta, RUT Alumno, Nombre Alumno, RUT Apoderado, Nombre Apoderado, Botón */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+        grid-column: 1;
+        grid-row: 1;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #4e73df;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+        grid-column: 3;
+        grid-row: 1;
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+        grid-column: 4;
+        grid-row: 1;
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+        grid-column: 5;
+        grid-row: 1;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #334155;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-14) {
+        grid-column: 6;
+        grid-row: 1;
+        min-width: max-content !important;
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    /* Fila 2 al expandir: Celular, Email, Valor, Descto, A Pagar */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-5),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-6),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-7),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-8),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-9) {
+        grid-row: 2;
+        padding-top: 10px !important;
+        border-top: 1px dashed #e2e8f0 !important;
+        font-size: 12px;
+        color: #334155;
+        font-weight: 500;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+        grid-column: 1;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+        grid-column: 2 / 4;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-7) {
+        grid-column: 4;
+        font-weight: 600;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-8) {
+        grid-column: 5;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-9) {
+        grid-column: 6;
+        font-weight: 700;
+        color: #1e293b;
+    }
+
+    /* Fila 3 al expandir: Contrato, Ficha Médica, Correo, Acciones */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-10),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-11),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-12),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-13) {
+        grid-row: 3;
+        padding-top: 10px !important;
+        border-top: 1px solid #f1f5f9 !important;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-10) {
+        grid-column: 1;
+        align-items: flex-start;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+        grid-column: 2;
+        align-items: flex-start;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-12) {
+        grid-column: 3;
+        align-items: flex-start;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-13) {
+        grid-column: 4 / -1;
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    @media (max-width: 1100px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px 14px;
+            padding: 14px 16px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+            grid-column: 2;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-14) {
+            grid-column: 3;
+            grid-row: 1;
+            justify-self: end;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 1;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+            grid-column: 2;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 3;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-5) {
+            grid-column: 1;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-6) {
+            grid-column: 2 / -1;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-7),
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-8),
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-9) {
+            grid-row: 4;
+            border-top: none !important;
+            padding-top: 0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-7) {
+            grid-column: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-8) {
+            grid-column: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-9) {
+            grid-column: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-10),
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-11),
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-12) {
+            grid-row: 5;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-10) {
+            grid-column: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-11) {
+            grid-column: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-12) {
+            grid-column: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-13) {
+            grid-column: 1 / -1;
+            grid-row: 6;
+            align-items: flex-end;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: 1fr auto;
+            gap: 10px 12px;
+            padding: 14px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-14) {
+            grid-column: 2;
+            grid-row: 1;
+            justify-self: end;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+            grid-column: 1 / -1;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 1;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+            grid-column: 2;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 1 / -1;
+            grid-row: 4;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-5) {
+            grid-column: 1;
+            grid-row: 5;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-7) {
+            grid-column: 2;
+            grid-row: 5;
+            padding-top: 10px !important;
+            border-top: 1px dashed #e2e8f0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-6) {
+            grid-column: 1 / -1;
+            grid-row: 6;
+            padding-top: 0 !important;
+            border-top: none !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-8) {
+            grid-column: 1;
+            grid-row: 7;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-9) {
+            grid-column: 2;
+            grid-row: 7;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-10) {
+            grid-column: 1;
+            grid-row: 8;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-12) {
+            grid-column: 2;
+            grid-row: 8;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-11) {
+            grid-column: 1;
+            grid-row: 9;
+            border-top: none !important;
+            padding-top: 0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-13) {
+            grid-column: 2;
+            grid-row: 9;
+            border-top: none !important;
+            padding-top: 0 !important;
+            justify-self: end;
+            align-items: flex-end;
+        }
     }
 
     /* Badges */

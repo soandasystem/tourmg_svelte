@@ -8,6 +8,7 @@
         formatCurrency,
         formatDateSave,
         formatDate,
+        createCardRowRenderer,
     } from "../../lib/utils";
     import api from "../../lib/apis.js";
     import PasajerosPdf from "../generate_pdf/pasajeros_pdf.svelte";
@@ -15,10 +16,15 @@
     import Swal from "sweetalert2";
 
     let viewMode = "list";
+    let displayMode = "cards"; // "cards" | "table"
     let isEditing = false;
     let showDeleteModal = false;
     let showNewQuoteDropdown = false;
     let identificador = Math.random().toString(16).slice(2, 14);
+
+    // Estado de tarjetas expandidas (conserva estado entre búsquedas/paginación)
+    const expandedCards = new Set();
+    let tableWrapperEl = null;
 
     // Cierre del dropdown al hacer clic fue
     onMount(() => {
@@ -207,13 +213,11 @@
         }
         acciones += `</div>`;
 
-        let lstpsajeros = "";
+        let lstpsajeros = '<span class="text-muted">-</span>';
         if (s.total_curso > 0) {
             lstpsajeros = `<button class="btn-mini-custom pdf" onclick="document.dispatchEvent(new CustomEvent('generate-passengers-pdf', {detail: ${s.id}}))" title="Pasajeros PDF">
             <i class="fa fa-file-pdf-o"></i>
         </button>`;
-        } else {
-            lstpsajeros = "";
         }
 
         let typesale = "Viaje Grupal";
@@ -221,28 +225,43 @@
             typesale = "Gira Estudio";
         }
 
-        let alumnos_curso = s.total_curso;
+        let alumnos_curso = s.total_curso ?? 0;
+
+        const btnExpand = `<button
+            type="button"
+            class="btn-card-expand"
+            data-action="toggle-card-expand"
+            data-sale-id="${s.id}"
+            aria-expanded="false"
+            title="Mostrar resto de la información"
+        >
+            <span class="btn-expand-text" style="pointer-events: none">Ver más</span>
+            <i class="fa fa-chevron-down btn-expand-icon" style="pointer-events: none"></i>
+        </button>`;
+
         return [
             '<input type="checkbox" name="sales[]" value="' + s.id + '">',
             s.id,
             typesale,
-            s.identificador,
+            s.identificador || "-",
             formatDate(s.fecha),
             s.establecimiento_nombre || "N/A",
-            s.curso + "-" + s.idcurso,
+            `${s.curso || ""}-${s.idcurso || ""}`,
             s.program_name || "N/A",
-            s.nroalumno,
-            s.liberados,
+            s.nroalumno ?? 0,
+            s.liberados ?? 0,
             formatCurrency(
                 s.nroalumno > 0 ? Number(s.subtotal || 0) / s.nroalumno : 0,
             ),
             formatCurrency(s.vprograma),
             s.seller_name || "N/A",
             renderStatus(s),
-            alumnos_curso + " / " + s.nroalumno,
+            alumnos_curso + " / " + (s.nroalumno ?? 0),
             lstpsajeros,
-            s.author,
+            s.author || "-",
             acciones,
+            btnExpand,
+            String(s.id),
         ];
     });
 
@@ -256,15 +275,102 @@
                 <option value="R">Rechazado</option>
             </select>
         `;
+        } else if (q.state === "V") {
+            return '<span class="badge bg-success">Venta</span>';
+        } else if (q.state === "F") {
+            return '<span class="badge bg-secondary">Cerrado</span>';
         } else if (q.state === "R") {
-            return "Rechazado";
+            return '<span class="badge bg-warning">Rechazado</span>';
         }
         if (q.activo == 2) {
-            return "Nulo";
+            return '<span class="badge bg-danger">Nulo</span>';
         }
+        return q.state || "-";
     };
 
     let dataTableInstance = null;
+
+    const dtHeadings = [
+        "Id",
+        "Venta",
+        "Tipo Venta",
+        "Identificador",
+        "Fecha",
+        "Colegio",
+        "Curso",
+        "programa",
+        "Pasajeros",
+        "Liberados",
+        "valor",
+        "Total",
+        "Vendedor",
+        "Estado",
+        "Pasajeros",
+        "Lista Pasajeros",
+        "Autor",
+        "Acciones",
+        "",
+        "ID",
+    ];
+
+    const baseCardRowRenderer = createCardRowRenderer(dtHeadings, [
+        0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
+    ]);
+
+    function getCellText(cell) {
+        if (!cell) return "";
+        if (cell.text !== undefined && cell.text !== null) return String(cell.text);
+        if (cell.data !== undefined && cell.data !== null) return String(cell.data);
+        return "";
+    }
+
+    function applyRowExpansionDOM(tr, isOpen) {
+        if (!tr) return;
+        tr.classList.toggle("is-expanded", isOpen);
+        const btn = tr.querySelector('button[data-action="toggle-card-expand"]');
+        if (btn) {
+            btn.classList.toggle("is-open", isOpen);
+            btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+            btn.setAttribute(
+                "title",
+                isOpen ? "Ocultar información" : "Mostrar resto de la información",
+            );
+            const textEl = btn.querySelector(".btn-expand-text");
+            const iconEl = btn.querySelector(".btn-expand-icon");
+            if (textEl) textEl.textContent = isOpen ? "Ocultar" : "Ver más";
+            if (iconEl) {
+                iconEl.className = `fa ${isOpen ? "fa-chevron-up" : "fa-chevron-down"} btn-expand-icon`;
+            }
+        }
+    }
+
+    function syncExpandedRowsInDOM() {
+        if (!tableWrapperEl || displayMode !== "cards") return;
+        const rows = tableWrapperEl.querySelectorAll("tbody tr.dt-card-row");
+        rows.forEach((tr) => {
+            const sid = tr.getAttribute("data-sale-id");
+            if (!sid) return;
+            applyRowExpansionDOM(tr, expandedCards.has(String(sid)));
+        });
+    }
+
+    function handleTableActionClick(e) {
+        const btn = e.target.closest('button[data-action="toggle-card-expand"]');
+        if (!btn) return;
+        const sid = btn.getAttribute("data-sale-id");
+        if (!sid) return;
+        const tr = btn.closest("tr.dt-card-row");
+        const key = String(sid);
+
+        if (expandedCards.has(key)) {
+            expandedCards.delete(key);
+            applyRowExpansionDOM(tr, false);
+        } else {
+            expandedCards.add(key);
+            applyRowExpansionDOM(tr, true);
+        }
+    }
+
     // Directiva para DataTable
     function initDataTable(node, dataConfig) {
         if (dataTableInstance) dataTableInstance.destroy();
@@ -273,7 +379,7 @@
             sortable: true,
             perPage: 10,
             perPageSelect: [5, 10, 25, 50, 100],
-            fixedColumns: true,
+            fixedColumns: false,
             labels: {
                 placeholder: "Buscar ventas...",
                 perPage: "por página",
@@ -281,33 +387,34 @@
                 info: "Mostrando {start} a {end} de {rows} registros",
                 noResults: "No se encontraron ventas",
             },
+            columns: [
+                { select: [19], hidden: true },
+                { select: [0, 13, 15, 17, 18], sortable: false },
+            ],
             data: {
-                headings: [
-                    "Id",
-                    "Venta",
-                    "Tipo Venta",
-                    "Identificador",
-                    "Fecha",
-                    "Colegio",
-                    "Curso",
-                    "programa",
-                    "Pasajeros",
-                    "Liberados",
-                    "valor",
-                    "Total",
-                    "Vendedor",
-                    "Estado",
-                    "Pasajeros",
-                    "Lista Pasajeros",
-                    "Autor",
-                    "Acciones",
-                ],
+                headings: dtHeadings,
                 data: dataConfig,
+            },
+            rowRender: (row, tr, index) => {
+                const rendered = baseCardRowRenderer(row, tr, index);
+                const sid = getCellText(row?.cells?.[19]).trim();
+                const isOpen = sid ? expandedCards.has(sid) : false;
+                rendered.attributes = {
+                    ...(rendered.attributes || {}),
+                    "data-sale-id": sid,
+                    class: `${rendered.attributes?.class || ""}${isOpen ? " is-expanded" : ""}`.trim(),
+                };
+                return rendered;
             },
         });
         if (dataTableInstance.wrapperDOM) {
             dataTableInstance.wrapperDOM.style.fontSize = "12px";
         }
+
+        const handleSync = () => syncExpandedRowsInDOM();
+        dataTableInstance.on("datatable.init", handleSync);
+        dataTableInstance.on("datatable.update", handleSync);
+
         return {
             destroy() {
                 if (dataTableInstance) {
@@ -400,6 +507,7 @@
             "generate-passengers-pdf",
             handleGeneratePassengersPdf,
         );
+        if (dataTableInstance) dataTableInstance.destroy();
     });
 
     function handleGeneratePdf(event) {
@@ -596,36 +704,59 @@
                         Administra las ventas y sus valores.
                     </p>
                 </div>
-                {#if hasPermissionPrograms(rol, "sales", "INSERT")}
-                    <div class="dropdown-container">
+                <div class="header-actions-group">
+                    <div class="view-switch" role="group" aria-label="Modo de vista">
                         <button
-                            class="btn-new"
-                            on:click|stopPropagation={() =>
-                                (showNewQuoteDropdown = !showNewQuoteDropdown)}
+                            type="button"
+                            class="view-switch-btn {displayMode === 'cards' ? 'active' : ''}"
+                            on:click={() => {
+                                displayMode = "cards";
+                                setTimeout(syncExpandedRowsInDOM, 0);
+                            }}
+                            title="Vista en tarjetas"
                         >
-                            <i class="fa fa-plus"></i> Nueva Venta
-                            <i class="fa fa-caret-down ms-2"></i>
+                            <i class="fa fa-th-large"></i> Tarjetas
                         </button>
-                        {#if showNewQuoteDropdown}
-                            <div class="dropdown-menu-custom show shadow-lg">
-                                <button
-                                    class="dropdown-item"
-                                    on:click={() => openCreateForm("GE")}
-                                >
-                                    <i class="fa fa-plus me-2 text-primary"></i>
-                                    Gira Estudio
-                                </button>
-                                <button
-                                    class="dropdown-item"
-                                    on:click={() => openCreateForm("VG")}
-                                >
-                                    <i class="fa fa-plus me-2 text-primary"></i>
-                                    Viaje Grupal
-                                </button>
-                            </div>
-                        {/if}
+                        <button
+                            type="button"
+                            class="view-switch-btn {displayMode === 'table' ? 'active' : ''}"
+                            on:click={() => (displayMode = "table")}
+                            title="Vista en tabla"
+                        >
+                            <i class="fa fa-table"></i> Tabla
+                        </button>
                     </div>
-                {/if}
+                    {#if hasPermissionPrograms(rol, "sales", "INSERT")}
+                        <div class="dropdown-container">
+                            <button
+                                class="btn-new"
+                                on:click|stopPropagation={() =>
+                                    (showNewQuoteDropdown = !showNewQuoteDropdown)}
+                            >
+                                <i class="fa fa-plus"></i> Nueva Venta
+                                <i class="fa fa-caret-down ms-2"></i>
+                            </button>
+                            {#if showNewQuoteDropdown}
+                                <div class="dropdown-menu-custom show shadow-lg">
+                                    <button
+                                        class="dropdown-item"
+                                        on:click={() => openCreateForm("GE")}
+                                    >
+                                        <i class="fa fa-plus me-2 text-primary"></i>
+                                        Gira Estudio
+                                    </button>
+                                    <button
+                                        class="dropdown-item"
+                                        on:click={() => openCreateForm("VG")}
+                                    >
+                                        <i class="fa fa-plus me-2 text-primary"></i>
+                                        Viaje Grupal
+                                    </button>
+                                </div>
+                            {/if}
+                        </div>
+                    {/if}
+                </div>
             </div>
             <div class="filters-container p-4 pb-0">
                 <div class="row g-3">
@@ -679,7 +810,13 @@
             </div>
             <hr class="mx-4 my-4" />
 
-            <div class="table-container dt-saas-table px-4 pb-3 pt-0">
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+                bind:this={tableWrapperEl}
+                on:click={handleTableActionClick}
+                class="table-container dt-saas-table px-4 pb-3 pt-0 {displayMode === 'cards' ? 'dt-cards-mode' : 'overflow-auto'}"
+            >
                 {#key dtData}
                     <table
                         use:initDataTable={dtData}
@@ -1671,25 +1808,31 @@
     }
     .table-container {
         width: 100%;
-        overflow-x: auto;
         -webkit-overflow-scrolling: touch;
         border-radius: 0 0 12px 12px;
     }
+    .table-container.dt-cards-mode {
+        overflow-x: visible;
+    }
 
-    /* Global Table Overrides */
-    :global(.dataTable-wrapper) {
+    /* Global Table Overrides (solo modo Tabla) */
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-wrapper) {
         font-family: inherit;
         overflow-x: auto;
     }
-    :global(.dataTable-table) {
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table) {
         width: 100% !important;
         white-space: nowrap !important;
         table-layout: auto !important;
     }
-    :global(.dataTable-table th),
-    :global(.dataTable-table td),
-    :global(.dataTable-table a) {
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table th),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table a) {
         white-space: nowrap !important;
+    }
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table thead th:nth-child(19)),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table tbody td.dt-col-18) {
+        display: none !important;
     }
     :global(.dataTable-table thead th) {
         border-bottom: 2px solid #edf2f7 !important;
@@ -1743,15 +1886,394 @@
         background: #fed7d7;
         color: #822727;
     }
-    /* Ancho Columnas */
-    :global(.datatable-table td:nth-child(6)),
-    :global(.datatable-table td:nth-child(8)) {
+    /* Ancho Columnas (solo modo Tabla) */
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(6)),
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(8)) {
         white-space: nowrap;
     }
 
-    :global(.datatable-table td:nth-child(14)) {
+    .dt-saas-table:not(.dt-cards-mode) :global(.datatable-table td:nth-child(14)) {
         min-width: 160px;
         white-space: nowrap;
+    }
+
+    /* Botón expandir tarjeta */
+    :global(.btn-card-expand) {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 11px;
+        border-radius: 8px;
+        border: 1px solid #dbeafe;
+        background: #eff6ff;
+        color: #2563eb;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.18s ease;
+        white-space: nowrap;
+    }
+    :global(.btn-card-expand:hover) {
+        background: #2563eb;
+        color: #ffffff;
+        border-color: #2563eb;
+    }
+    :global(.btn-card-expand.is-open) {
+        background: #1e40af;
+        color: #ffffff;
+        border-color: #1e40af;
+    }
+
+    /* Layout de tarjetas horizontales expandibles para Ventas */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+        grid-template-columns:
+            minmax(70px, 0.5fr)
+            minmax(95px, 0.75fr)
+            minmax(170px, 1.5fr)
+            minmax(95px, 0.75fr)
+            minmax(105px, 0.85fr)
+            minmax(130px, 0.9fr)
+            max-content;
+        gap: 10px 14px;
+        padding: 12px 16px;
+    }
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded) {
+        border-color: #93c5fd !important;
+        box-shadow: 0 10px 26px rgba(78, 115, 223, 0.1);
+    }
+
+    /* Ocultar el resto de la información cuando la tarjeta está colapsada */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-0),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-2),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-3),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-7),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-8),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-9),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-10),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-12),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-14),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-15),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-16),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row:not(.is-expanded) > td.dt-col-17) {
+        display: none !important;
+    }
+
+    /* Fila 1 siempre visible: Venta, Fecha, Colegio, Curso, Total, Estado, Botón */
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+        grid-column: 1;
+        grid-row: 1;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #4e73df;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+        grid-column: 2;
+        grid-row: 1;
+        font-size: 12px;
+        font-weight: 500;
+        color: #475569;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+        grid-column: 3;
+        grid-row: 1;
+        font-size: 13px;
+        font-weight: 700;
+        color: #1e293b;
+        line-height: 1.25;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+        grid-column: 4;
+        grid-row: 1;
+        font-size: 12px;
+        font-weight: 600;
+        color: #334155;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+        grid-column: 5;
+        grid-row: 1;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: #1e293b;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-13) {
+        grid-column: 6;
+        grid-row: 1;
+        align-items: flex-start;
+        justify-content: center;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-18) {
+        grid-column: 7;
+        grid-row: 1;
+        min-width: max-content !important;
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    /* Fila 2 al expandir: Tipo Venta, Identificador, Programa, Pasajeros, Liberados, Valor, Vendedor */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-2),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-3),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-7),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-8),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-9),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-10),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-12) {
+        grid-row: 2;
+        padding-top: 10px !important;
+        border-top: 1px dashed #e2e8f0 !important;
+        font-size: 12px;
+        color: #334155;
+        font-weight: 500;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-2) {
+        grid-column: 1;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-3) {
+        grid-column: 2;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-7) {
+        grid-column: 3;
+        overflow-wrap: anywhere;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-8) {
+        grid-column: 4;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-9) {
+        grid-column: 5;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-10) {
+        grid-column: 6;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-12) {
+        grid-column: 7;
+        overflow-wrap: anywhere;
+    }
+
+    /* Fila 3 al expandir: Id (checkbox), Inscritos/Pasajeros, Lista Pasajeros, Autor, Acciones */
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-0),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-14),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-15),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-16),
+    .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-17) {
+        grid-row: 3;
+        padding-top: 10px !important;
+        border-top: 1px solid #f1f5f9 !important;
+        font-size: 12px;
+        color: #334155;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-0) {
+        grid-column: 1;
+        align-items: flex-start;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-14) {
+        grid-column: 2;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-15) {
+        grid-column: 3;
+        align-items: flex-start;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-16) {
+        grid-column: 4 / 6;
+    }
+    .dt-cards-mode :global(.datatable-table tbody td.dt-col-17) {
+        grid-column: 6 / -1;
+        align-items: flex-end;
+        justify-content: center;
+    }
+
+    @media (max-width: 1100px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 10px 14px;
+            padding: 14px 16px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+            grid-column: 2;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-18) {
+            grid-column: 3;
+            grid-row: 1;
+            justify-self: end;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 1;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+            grid-column: 2;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+            grid-column: 3;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-13) {
+            grid-column: 1 / -1;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-2) {
+            grid-column: 1;
+            grid-row: 4;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-3) {
+            grid-column: 2;
+            grid-row: 4;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-7) {
+            grid-column: 3;
+            grid-row: 4;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-8),
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-9),
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-10),
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-12) {
+            border-top: none !important;
+            padding-top: 0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-8) {
+            grid-column: 1;
+            grid-row: 5;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-9) {
+            grid-column: 2;
+            grid-row: 5;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-10) {
+            grid-column: 3;
+            grid-row: 5;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-12) {
+            grid-column: 1 / -1;
+            grid-row: 6;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-0) {
+            grid-column: 1;
+            grid-row: 7;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-14) {
+            grid-column: 2;
+            grid-row: 7;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-15) {
+            grid-column: 3;
+            grid-row: 7;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-16) {
+            grid-column: 1 / 3;
+            grid-row: 8;
+            border-top: none !important;
+            padding-top: 0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-17) {
+            grid-column: 3;
+            grid-row: 8;
+            border-top: none !important;
+            padding-top: 0 !important;
+            justify-self: end;
+            align-items: flex-end;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row) {
+            grid-template-columns: 1fr auto;
+            gap: 10px 12px;
+            padding: 14px;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-1) {
+            grid-column: 1;
+            grid-row: 1;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-18) {
+            grid-column: 2;
+            grid-row: 1;
+            justify-self: end;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-5) {
+            grid-column: 1 / -1;
+            grid-row: 2;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-4) {
+            grid-column: 1;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-6) {
+            grid-column: 2;
+            grid-row: 3;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-11) {
+            grid-column: 1;
+            grid-row: 4;
+        }
+        .dt-cards-mode :global(.datatable-table tbody td.dt-col-13) {
+            grid-column: 2;
+            grid-row: 4;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-2) {
+            grid-column: 1;
+            grid-row: 5;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-3) {
+            grid-column: 2;
+            grid-row: 5;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-7) {
+            grid-column: 1 / -1;
+            grid-row: 6;
+            border-top: none !important;
+            padding-top: 0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-8) {
+            grid-column: 1;
+            grid-row: 7;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-9) {
+            grid-column: 2;
+            grid-row: 7;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-10) {
+            grid-column: 1;
+            grid-row: 8;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-12) {
+            grid-column: 2;
+            grid-row: 8;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-14) {
+            grid-column: 1;
+            grid-row: 9;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-15) {
+            grid-column: 2;
+            grid-row: 9;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-0) {
+            grid-column: 1;
+            grid-row: 10;
+            border-top: none !important;
+            padding-top: 0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-16) {
+            grid-column: 2;
+            grid-row: 10;
+            border-top: none !important;
+            padding-top: 0 !important;
+        }
+        .dt-cards-mode :global(.datatable-table tbody tr.dt-card-row.is-expanded > td.dt-col-17) {
+            grid-column: 1 / -1;
+            grid-row: 11;
+            border-top: none !important;
+            padding-top: 0 !important;
+            justify-self: end;
+            align-items: flex-end;
+        }
     }
     /* Actions */
     .form-actions {

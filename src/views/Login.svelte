@@ -594,7 +594,8 @@
             await secureStorage.removeItem("_reset_code_exp_");
             if (otpCountdownInterval) clearInterval(otpCountdownInterval);
             otpSecondsLeft = 0;
-            errorMessage = "El código ha expirado. Por favor solicita uno nuevo.";
+            errorMessage =
+                "El código ha expirado. Por favor solicita uno nuevo.";
             return;
         }
 
@@ -690,7 +691,11 @@
 
 <svelte:head>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
+    <link
+        rel="preconnect"
+        href="https://fonts.gstatic.com"
+        crossorigin="anonymous"
+    />
     <link
         href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
         rel="stylesheet"
@@ -717,7 +722,13 @@
             </div>
 
             <div class="brand-hero">
-                <div class="logo-stage {imageLoaded || !companyImage || imageError ? 'loaded' : ''}">
+                <div
+                    class="logo-stage {imageLoaded ||
+                    !companyImage ||
+                    imageError
+                        ? 'loaded'
+                        : ''}"
+                >
                     {#if companyImage && !imageError}
                         <div class="logo-card">
                             <img
@@ -735,9 +746,13 @@
                             </div>
                             <div class="fallback-brand-text">
                                 <span class="fallback-brand-name">
-                                    {code_company && code_company !== "GRL_999" ? code_company : "TourManager"}
+                                    {code_company && code_company !== "GRL_999"
+                                        ? code_company
+                                        : "TourManager"}
                                 </span>
-                                <span class="fallback-brand-tag">Travel Operations Platform</span>
+                                <span class="fallback-brand-tag">
+                                    Travel Operations Platform
+                                </span>
                             </div>
                         </div>
                     {/if}
@@ -748,20 +763,25 @@
                         Gestión integral para viajes y giras de estudio
                     </h2>
                     <p class="brand-subcopy">
-                        Centraliza reservas, pagos en línea, fichas médicas y operación en terreno desde un único entorno seguro.
+                        Centraliza reservas, pagos en línea, fichas médicas y
+                        operación en terreno desde un único entorno seguro.
                     </p>
                 </div>
 
                 <div class="brand-features">
                     <div class="feature-item">
-                        <span class="feature-icon"><i class="bi bi-shield-check"></i></span>
+                        <span class="feature-icon">
+                            <i class="bi bi-shield-check"></i>
+                        </span>
                         <div class="feature-text">
                             <strong>Acceso multi-perfil</strong>
                             <span>Operadores, apoderados y encargados</span>
                         </div>
                     </div>
                     <div class="feature-item">
-                        <span class="feature-icon"><i class="bi bi-key"></i></span>
+                        <span class="feature-icon">
+                            <i class="bi bi-key"></i>
+                        </span>
                         <div class="feature-text">
                             <strong>Ingreso ágil y verificado</strong>
                             <span>Credenciales, código de acceso y OTP</span>
@@ -788,19 +808,19 @@
             <!-- Encabezado contextual -->
             <header class="auth-header">
                 {#if currentStep === "selection"}
-                    <span class="step-badge">Portal de Acceso</span>
                     <h1 class="auth-title">Bienvenido</h1>
                     <p class="auth-subtitle">
-                        Selecciona el método para ingresar a tu cuenta o viaje asignado.
+                        Selecciona el método para ingresar a tu cuenta o viaje
+                        asignado.
                     </p>
                 {:else if currentStep === "user"}
                     <span class="step-badge">Paso 1 de 2 • Credenciales</span>
                     <h1 class="auth-title">Iniciar sesión</h1>
                     <p class="auth-subtitle">
-                        Ingresa tu nombre de usuario o RUT de apoderado para continuar.
+                        Ingresa tu nombre de usuario o RUT de apoderado para
+                        continuar.
                     </p>
                 {:else if currentStep === "password"}
-                    <span class="step-badge">Paso 2 de 2 • Verificación</span>
                     <h1 class="auth-title">Ingresa tu clave</h1>
                     <p class="auth-subtitle">
                         Confirma tu contraseña para acceder a la plataforma.
@@ -812,22 +832,31 @@
                         Introduce el código asignado a tu viaje o grupo.
                     </p>
                 {:else if currentStep === "forgotUser"}
-                    <span class="step-badge step-badge-amber">Recuperación • 1 de 3</span>
+                    <span class="step-badge step-badge-amber">
+                        Recuperación • 1 de 3
+                    </span>
                     <h1 class="auth-title">Recuperar clave</h1>
                     <p class="auth-subtitle">
-                        Te enviaremos un código de verificación de 6 dígitos a tu correo registrado.
+                        Te enviaremos un código de verificación de 6 dígitos a
+                        tu correo registrado.
                     </p>
                 {:else if currentStep === "forgotCode"}
-                    <span class="step-badge step-badge-amber">Recuperación • 2 de 3</span>
+                    <span class="step-badge step-badge-amber">
+                        Recuperación • 2 de 3
+                    </span>
                     <h1 class="auth-title">Verifica tu correo</h1>
                     <p class="auth-subtitle">
-                        Ingresa el código de 6 dígitos que enviamos a tu bandeja de entrada.
+                        Ingresa el código de 6 dígitos que enviamos a tu bandeja
+                        de entrada.
                     </p>
                 {:else if currentStep === "forgotReset"}
-                    <span class="step-badge step-badge-amber">Recuperación • 3 de 3</span>
+                    <span class="step-badge step-badge-amber">
+                        Recuperación • 3 de 3
+                    </span>
                     <h1 class="auth-title">Nueva contraseña</h1>
                     <p class="auth-subtitle">
-                        Define una nueva clave segura para restablecer tu acceso.
+                        Define una nueva clave segura para restablecer tu
+                        acceso.
                     </p>
                 {/if}
             </header>
@@ -856,8 +885,13 @@
                                 <i class="bi bi-person-badge"></i>
                             </span>
                             <span class="method-body">
-                                <span class="method-title">Ingresar con Usuario y Clave</span>
-                                <span class="method-desc">Equipo administrativo, vendedores y apoderados</span>
+                                <span class="method-title">
+                                    Ingresar con Usuario y Clave
+                                </span>
+                                <span class="method-desc">
+                                    Equipo administrativo, vendedores y
+                                    apoderados
+                                </span>
                             </span>
                             <i class="bi bi-chevron-right method-arrow"></i>
                         </button>
@@ -874,8 +908,13 @@
                                 <i class="bi bi-key"></i>
                             </span>
                             <span class="method-body">
-                                <span class="method-title">Ingresar con Código de Acceso</span>
-                                <span class="method-desc">Acceso rápido para encargados y apertura de viaje</span>
+                                <span class="method-title">
+                                    Ingresar con Código de Acceso
+                                </span>
+                                <span class="method-desc">
+                                    Acceso rápido para encargados y apertura de
+                                    viaje
+                                </span>
                             </span>
                             <i class="bi bi-chevron-right method-arrow"></i>
                         </button>
@@ -888,7 +927,9 @@
                 <form on:submit|preventDefault={handleNextToPassword}>
                     <div id="userCard" class="auth-card fade-in">
                         <div class="field-group">
-                            <label for="username" class="field-label">Usuario o RUT</label>
+                            <label for="username" class="field-label">
+                                Usuario o RUT
+                            </label>
                             <div class="saas-input-wrap">
                                 <span class="saas-input-icon">
                                     <i class="bi bi-person"></i>
@@ -952,7 +993,9 @@
 
                         <div class="field-group">
                             <div class="field-label-row">
-                                <label for="password" class="field-label mb-0">Clave</label>
+                                <label for="password" class="field-label mb-0">
+                                    Clave
+                                </label>
                                 <button
                                     type="button"
                                     class="forgot-inline-link"
@@ -994,11 +1037,18 @@
                                 <button
                                     type="button"
                                     class="password-toggle"
-                                    on:click={() => (showPassword = !showPassword)}
-                                    aria-label={showPassword ? "Ocultar clave" : "Mostrar clave"}
+                                    on:click={() =>
+                                        (showPassword = !showPassword)}
+                                    aria-label={showPassword
+                                        ? "Ocultar clave"
+                                        : "Mostrar clave"}
                                     tabindex="-1"
                                 >
-                                    <i class="bi {showPassword ? 'bi-eye-slash' : 'bi-eye'}"></i>
+                                    <i
+                                        class="bi {showPassword
+                                            ? 'bi-eye-slash'
+                                            : 'bi-eye'}"
+                                    ></i>
                                 </button>
                             </div>
                         </div>
@@ -1042,7 +1092,9 @@
                 <form on:submit|preventDefault={handleLogin}>
                     <div id="accessCodeCard" class="auth-card fade-in">
                         <div class="field-group">
-                            <label for="accesscode" class="field-label">Código de acceso</label>
+                            <label for="accesscode" class="field-label">
+                                Código de acceso
+                            </label>
                             <div class="saas-input-wrap">
                                 <span class="saas-input-icon">
                                     <i class="bi bi-key"></i>
@@ -1153,7 +1205,8 @@
                                 Código de verificación
                             </label>
                             <p class="otp-helper-text">
-                                Ingresa el código de 6 dígitos enviado a tu correo:
+                                Ingresa el código de 6 dígitos enviado a tu
+                                correo:
                             </p>
                             <div
                                 class="otp-container"
@@ -1166,11 +1219,14 @@
                                         inputmode="numeric"
                                         pattern="[0-9]*"
                                         maxlength="1"
-                                        class="otp-input {digit ? 'filled' : ''}"
+                                        class="otp-input {digit
+                                            ? 'filled'
+                                            : ''}"
                                         bind:this={otpInputs[i]}
                                         value={digit}
                                         on:input={(e) => handleOtpInput(e, i)}
-                                        on:keydown={(e) => handleOtpKeyDown(e, i)}
+                                        on:keydown={(e) =>
+                                            handleOtpKeyDown(e, i)}
                                         autocomplete="one-time-code"
                                     />
                                 {/each}
@@ -1179,11 +1235,20 @@
                             <!-- Contador regresivo de expiración -->
                             <div class="otp-timer">
                                 {#if otpSecondsLeft > 0}
-                                    <span class="otp-timer-text {otpSecondsLeft < 120 ? 'expiring' : ''}">
+                                    <span
+                                        class="otp-timer-text {otpSecondsLeft <
+                                        120
+                                            ? 'expiring'
+                                            : ''}"
+                                    >
                                         <i class="bi bi-clock"></i>
                                         El código expira en
                                         <strong>
-                                            {String(Math.floor(otpSecondsLeft / 60)).padStart(2, "0")}:{String(otpSecondsLeft % 60).padStart(2, "0")}
+                                            {String(
+                                                Math.floor(otpSecondsLeft / 60),
+                                            ).padStart(2, "0")}:{String(
+                                                otpSecondsLeft % 60,
+                                            ).padStart(2, "0")}
                                         </strong>
                                     </span>
                                 {:else}
@@ -1197,7 +1262,10 @@
 
                         <div class="actions-stack">
                             {#if otpSecondsLeft > 0}
-                                <button type="submit" class="btn-saas btn-saas-primary">
+                                <button
+                                    type="submit"
+                                    class="btn-saas btn-saas-primary"
+                                >
                                     <span>Verificar código</span>
                                     <i class="bi bi-check2-circle"></i>
                                 </button>
@@ -1262,11 +1330,18 @@
                                 <button
                                     type="button"
                                     class="password-toggle"
-                                    on:click={() => (showNewPassword = !showNewPassword)}
-                                    aria-label={showNewPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                                    on:click={() =>
+                                        (showNewPassword = !showNewPassword)}
+                                    aria-label={showNewPassword
+                                        ? "Ocultar contraseña"
+                                        : "Mostrar contraseña"}
                                     tabindex="-1"
                                 >
-                                    <i class="bi {showNewPassword ? 'bi-eye-slash' : 'bi-eye'}"></i>
+                                    <i
+                                        class="bi {showNewPassword
+                                            ? 'bi-eye-slash'
+                                            : 'bi-eye'}"
+                                    ></i>
                                 </button>
                             </div>
                         </div>
@@ -1303,11 +1378,19 @@
                                 <button
                                     type="button"
                                     class="password-toggle"
-                                    on:click={() => (showConfirmPassword = !showConfirmPassword)}
-                                    aria-label={showConfirmPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
+                                    on:click={() =>
+                                        (showConfirmPassword =
+                                            !showConfirmPassword)}
+                                    aria-label={showConfirmPassword
+                                        ? "Ocultar contraseña"
+                                        : "Mostrar contraseña"}
                                     tabindex="-1"
                                 >
-                                    <i class="bi {showConfirmPassword ? 'bi-eye-slash' : 'bi-eye'}"></i>
+                                    <i
+                                        class="bi {showConfirmPassword
+                                            ? 'bi-eye-slash'
+                                            : 'bi-eye'}"
+                                    ></i>
                                 </button>
                             </div>
                         </div>
@@ -1380,7 +1463,12 @@
     .brand-panel {
         position: relative;
         flex: 0 0 46%;
-        background: linear-gradient(155deg, #0b1120 0%, #0f172a 55%, #111c33 100%);
+        background: linear-gradient(
+            155deg,
+            #0b1120 0%,
+            #0f172a 55%,
+            #111c33 100%
+        );
         color: #f8fafc;
         display: flex;
         flex-direction: column;
@@ -1391,12 +1479,26 @@
     .brand-bg-grid {
         position: absolute;
         inset: 0;
-        background-image:
-            linear-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(148, 163, 184, 0.06) 1px, transparent 1px);
+        background-image: linear-gradient(
+                rgba(148, 163, 184, 0.06) 1px,
+                transparent 1px
+            ),
+            linear-gradient(
+                90deg,
+                rgba(148, 163, 184, 0.06) 1px,
+                transparent 1px
+            );
         background-size: 36px 36px;
-        mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
-        -webkit-mask-image: radial-gradient(ellipse at center, black 40%, transparent 85%);
+        mask-image: radial-gradient(
+            ellipse at center,
+            black 40%,
+            transparent 85%
+        );
+        -webkit-mask-image: radial-gradient(
+            ellipse at center,
+            black 40%,
+            transparent 85%
+        );
         pointer-events: none;
     }
 
@@ -1413,7 +1515,11 @@
         height: 360px;
         top: -110px;
         left: -90px;
-        background: radial-gradient(circle, rgba(56, 189, 248, 0.45), transparent 70%);
+        background: radial-gradient(
+            circle,
+            rgba(56, 189, 248, 0.45),
+            transparent 70%
+        );
     }
 
     .brand-glow-bottom {
@@ -1421,7 +1527,11 @@
         height: 400px;
         bottom: -140px;
         right: -120px;
-        background: radial-gradient(circle, rgba(37, 99, 235, 0.45), transparent 70%);
+        background: radial-gradient(
+            circle,
+            rgba(37, 99, 235, 0.45),
+            transparent 70%
+        );
     }
 
     .brand-content {
@@ -1649,8 +1759,11 @@
         align-items: center;
         justify-content: center;
         padding: 40px 24px;
-        background:
-            radial-gradient(circle at top right, rgba(37, 99, 235, 0.04), transparent 45%),
+        background: radial-gradient(
+                circle at top right,
+                rgba(37, 99, 235, 0.04),
+                transparent 45%
+            ),
             #f8fafc;
     }
 
@@ -1840,7 +1953,9 @@
     .method-arrow {
         color: #94a3b8;
         font-size: 1rem;
-        transition: transform 0.18s ease, color 0.18s ease;
+        transition:
+            transform 0.18s ease,
+            color 0.18s ease;
         flex-shrink: 0;
     }
 
@@ -2177,7 +2292,8 @@
     }
 
     @keyframes pulse-warning {
-        0%, 100% {
+        0%,
+        100% {
             opacity: 1;
         }
         50% {
