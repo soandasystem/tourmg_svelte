@@ -25,6 +25,7 @@
             [
                 `${baseUrl}/company`,
                 `${baseUrl}/programs`,
+                `${baseUrl}/activities`,
                 `${baseUrl}/roles`,
                 `${baseUrl}/school`,
                 `${baseUrl}/users`,
@@ -129,7 +130,7 @@
             <li class="menu-divider">Módulos</li>
 
             <!-- Configuración Base -->
-            {#if hasPermission(rol, "company") || hasPermission(rol, "programas") || hasPermission(rol, "roles") || hasPermission(rol, "school") || hasPermission(rol, "users")}
+            {#if hasPermission(rol, "company") || hasPermission(rol, "programas") || hasPermission(rol, "activities") || hasPermission(rol, "roles") || hasPermission(rol, "school") || hasPermission(rol, "users")}
                 <li
                     class="has-sub {openSubmenu === 'config'
                         ? 'active opened'
@@ -161,6 +162,20 @@
                                 >
                                     <a href="{baseUrl}/programs" use:link>
                                         <span class="title">Programas</span>
+                                    </a>
+                                </li>
+                            {/if}
+                            {#if hasPermission(rol, "activities")}
+                                <li
+                                    class={activePath ===
+                                    `${baseUrl}/activities`
+                                        ? "active"
+                                        : ""}
+                                >
+                                    <a href="{baseUrl}/activities" use:link>
+                                        <span class="title">
+                                            Actividades del Programas
+                                        </span>
                                     </a>
                                 </li>
                             {/if}
@@ -239,9 +254,9 @@
                                         : ""}
                                 >
                                     <a href="{baseUrl}/gateways" use:link>
-                                        <span class="title"
-                                            >Pasarelas de Pago</span
-                                        >
+                                        <span class="title">
+                                            Pasarelas de Pago
+                                        </span>
                                     </a>
                                 </li>
                             {/if}
@@ -314,9 +329,9 @@
                                         : ""}
                                 >
                                     <a href="{baseUrl}/quotes" use:link>
-                                        <span class="title"
-                                            >Cotizacion Programas</span
-                                        >
+                                        <span class="title">
+                                            Cotizacion Programas
+                                        </span>
                                     </a>
                                 </li>
                             {/if}
@@ -327,9 +342,9 @@
                                         : ""}
                                 >
                                     <a href="{baseUrl}/sales" use:link>
-                                        <span class="title"
-                                            >Venta Programas</span
-                                        >
+                                        <span class="title">
+                                            Venta Programas
+                                        </span>
                                     </a>
                                 </li>
                             {/if}
@@ -351,9 +366,9 @@
                                         : ""}
                                 >
                                     <a href="{baseUrl}/voucher" use:link>
-                                        <span class="title"
-                                            >Ingreso Voucher</span
-                                        >
+                                        <span class="title">
+                                            Ingreso Voucher
+                                        </span>
                                     </a>
                                 </li>
                             {/if}
@@ -365,9 +380,9 @@
                                         : ""}
                                 >
                                     <a href="{baseUrl}/salesreport" use:link>
-                                        <span class="title"
-                                            >Comisiones Vendedor</span
-                                        >
+                                        <span class="title">
+                                            Comisiones Vendedor
+                                        </span>
                                     </a>
                                 </li>
                             {/if}
@@ -408,9 +423,9 @@
                                         : ""}
                                 >
                                     <a href="{baseUrl}/listpay" use:link>
-                                        <span class="title"
-                                            >Listado de Pagos</span
-                                        >
+                                        <span class="title">
+                                            Listado de Pagos
+                                        </span>
                                     </a>
                                 </li>
                             {/if}

@@ -36,6 +36,7 @@
     import Continuarmpago from "./views/mercadopago/continuarmpago.svelte";
     import MpSuccess from "./views/mercadopago/success.svelte";
     import Botondepago from "./views/mercadopago/botondepago.svelte";
+    import Activities from "./views/admin/activities.svelte";
     // Módulo Campo
     import CampoLayout from "./components/campo/CampoLayout.svelte";
     import CampoIndex from "./views/campo/index.svelte";
@@ -92,6 +93,12 @@
     <Route path="/admin/programs">
         <MainLayout>
             <Programs />
+        </MainLayout>
+    </Route>
+
+    <Route path="/admin/activities">
+        <MainLayout>
+            <Activities />
         </MainLayout>
     </Route>
 
