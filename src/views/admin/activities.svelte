@@ -74,7 +74,9 @@
             id: raw.id ?? raw.ID ?? null,
             program_id: raw.program_id ?? raw.ProgramID ?? "",
             day_number: Number(raw.day_number ?? raw.DayNumber ?? 1),
-            activity_order: Number(raw.activity_order ?? raw.ActivityOrder ?? 1),
+            activity_order: Number(
+                raw.activity_order ?? raw.ActivityOrder ?? 1,
+            ),
             activity_date: rawDate ? dayjs(rawDate).format("YYYY-MM-DD") : "",
             start_time: raw.start_time ?? raw.StartTime ?? "",
             name: raw.name ?? raw.Name ?? "",
@@ -85,7 +87,10 @@
             mandatory: normalizeBool(raw.mandatory ?? raw.Mandatory, false),
             active: normalizeBool(raw.active ?? raw.Active, true),
             program_name:
-                raw.program?.name ?? raw.programs?.name ?? raw.program_name ?? "",
+                raw.program?.name ??
+                raw.programs?.name ??
+                raw.program_name ??
+                "",
         };
     }
 
@@ -218,7 +223,7 @@
         loading = true;
         try {
             const res = await api.getData(
-                "activities",
+                "activity",
                 "",
                 `company_id=${company_id}`,
                 "",
@@ -259,13 +264,7 @@
 
     const handleEdit = async (id) => {
         try {
-            const res = await api.getData(
-                "activities",
-                "",
-                "",
-                id,
-                schemaName,
-            );
+            const res = await api.getData("activity", "", "", id, schemaName);
             if (res.status === "success" && res.data) {
                 const raw = Array.isArray(res.data) ? res.data[0] : res.data;
                 const act = normalizeActivity(raw);
@@ -303,7 +302,7 @@
     async function confirmDelete() {
         if (!activityToDelete) return;
         const data = await api.deleteData(
-            "activities",
+            "activity",
             "",
             "",
             activityToDelete.id,
@@ -329,7 +328,7 @@
         const newStatus = !act.active;
         try {
             const res = await api.updateData(
-                "activities",
+                "activity",
                 { active: newStatus },
                 "",
                 id,
@@ -371,7 +370,8 @@
             activity_date: activityForm.activity_date
                 ? `${dayjs(activityForm.activity_date).format("YYYY-MM-DD")}T00:00:00Z`
                 : null,
-            start_time: String(activityForm.start_time || "").trim(),
+            start_time: String(activityForm.start_time || "").trim() + ":00",
+            end_time: String(activityForm.start_time || "").trim() + ":00",
             name: String(activityForm.name || "").trim(),
             description: String(activityForm.description || "").trim(),
             location: String(activityForm.location || "").trim(),
@@ -388,12 +388,12 @@
             company_id: Number(company_id),
             author: author,
         };
-
+        console.log("activity", payload);
         try {
             let res;
             if (isEditing && activityForm.id) {
                 res = await api.updateData(
-                    "activities",
+                    "activity",
                     payload,
                     "",
                     activityForm.id,
@@ -401,7 +401,7 @@
                 );
             } else {
                 res = await api.setData(
-                    "activities",
+                    "activity",
                     payload,
                     "",
                     "",
@@ -446,19 +446,26 @@
             <div class="card-header-flex p-4">
                 <div class="title-group">
                     <div class="title-with-icon">
-                        <i class="fa fa-calendar-check-o icon-main text-primary"></i>
+                        <i class="fa fa-calendar-check-o icon-main text-primary"
+                        ></i>
                         <h2 class="m-0">Gestión de Actividades</h2>
                     </div>
                     <p class="subtitle mt-1 mb-0">
-                        Administra las actividades, horarios y ubicaciones de cada
-                        programa.
+                        Administra las actividades, horarios y ubicaciones de
+                        cada programa.
                     </p>
                 </div>
                 <div class="header-actions-group">
-                    <div class="view-switch" role="group" aria-label="Modo de vista">
+                    <div
+                        class="view-switch"
+                        role="group"
+                        aria-label="Modo de vista"
+                    >
                         <button
                             type="button"
-                            class="view-switch-btn {displayMode === 'cards' ? 'active' : ''}"
+                            class="view-switch-btn {displayMode === 'cards'
+                                ? 'active'
+                                : ''}"
                             on:click={() => (displayMode = "cards")}
                             title="Vista en tarjetas"
                         >
@@ -466,7 +473,9 @@
                         </button>
                         <button
                             type="button"
-                            class="view-switch-btn {displayMode === 'table' ? 'active' : ''}"
+                            class="view-switch-btn {displayMode === 'table'
+                                ? 'active'
+                                : ''}"
                             on:click={() => (displayMode = "table")}
                             title="Vista en tabla"
                         >
@@ -500,7 +509,9 @@
                                 <option value="">Todos los programas</option>
                                 {#each programs as prog}
                                     <option value={String(prog.id)}>
-                                        {prog.code ? `${prog.code} - ` : ""}{prog.name}
+                                        {prog.code
+                                            ? `${prog.code} - `
+                                            : ""}{prog.name}
                                     </option>
                                 {/each}
                             </select>
@@ -517,7 +528,10 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
                 on:click={handleTableClick}
-                class="table-container dt-saas-table px-4 pb-3 pt-0 {displayMode === 'cards' ? 'dt-cards-mode' : 'overflow-auto'}"
+                class="table-container dt-saas-table px-4 pb-3 pt-0 {displayMode ===
+                'cards'
+                    ? 'dt-cards-mode'
+                    : 'overflow-auto'}"
             >
                 {#key dtData}
                     <table
@@ -562,10 +576,14 @@
                                     bind:value={activityForm.program_id}
                                     required
                                 >
-                                    <option value="">Seleccionar programa</option>
+                                    <option value="">
+                                        Seleccionar programa
+                                    </option>
                                     {#each programs as prog}
                                         <option value={String(prog.id)}>
-                                            {prog.code ? `${prog.code} - ` : ""}{prog.name}
+                                            {prog.code
+                                                ? `${prog.code} - `
+                                                : ""}{prog.name}
                                         </option>
                                     {/each}
                                 </select>
@@ -657,7 +675,9 @@
                         </div>
                     </div>
 
-                    <div class="section-title mb-3">Ubicación y Coordenadas</div>
+                    <div class="section-title mb-3">
+                        Ubicación y Coordenadas
+                    </div>
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
                             <div class="form-group-custom">
@@ -716,9 +736,11 @@
                                     />
                                     <span class="slider round"></span>
                                 </label>
-                                <span class="switch-label fw-semibold text-muted"
-                                    >¿Actividad Obligatoria?</span
+                                <span
+                                    class="switch-label fw-semibold text-muted"
                                 >
+                                    ¿Actividad Obligatoria?
+                                </span>
                             </div>
                         </div>
                         <div class="col-md-4 col-sm-6">
@@ -731,9 +753,11 @@
                                     />
                                     <span class="slider round"></span>
                                 </label>
-                                <span class="switch-label fw-semibold text-muted"
-                                    >¿Activar Actividad?</span
+                                <span
+                                    class="switch-label fw-semibold text-muted"
                                 >
+                                    ¿Activar Actividad?
+                                </span>
                             </div>
                         </div>
                     </div>
@@ -782,13 +806,16 @@
                         type="button"
                         class="btn btn-light"
                         on:click={() => (showDeleteModal = false)}
-                        >Cancelar</button
                     >
+                        Cancelar
+                    </button>
                     <button
                         type="button"
                         class="btn btn-danger px-4"
-                        on:click={confirmDelete}>Eliminar</button
+                        on:click={confirmDelete}
                     >
+                        Eliminar
+                    </button>
                 </div>
             </div>
         </div>
